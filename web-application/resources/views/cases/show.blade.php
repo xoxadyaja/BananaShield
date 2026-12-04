@@ -14,7 +14,7 @@
     <div>
         <p class="eyebrow">Farm case history</p>
         <h1 class="page-title">{{ $case->case_number }}</h1>
-        <p class="page-copy">Reported by {{ $case->submitter?->name ?? 'Unknown contributor' }}@if($isSubmitter) <span class="field-help">(You)</span>@endif on {{ $case->created_at?->format('F j, Y g:i A') ?? $case->observed_at->format('F j, Y') }}.</p>
+        <p class="page-copy">Reported by {{ $case->submitter?->name ?? 'Unknown contributor' }}@if($case->submitter?->isArchived()) <span class="field-help">(Archived)</span>@endif @if($isSubmitter) <span class="field-help">(You)</span>@endif on {{ $case->created_at?->format('F j, Y g:i A') ?? $case->observed_at->format('F j, Y') }}.</p>
         @if(auth()->user()->role === 'monitoring_personnel' && ! $isSubmitter && $case->status !== 'closed')
             <p class="field-help" role="status">You may add an accountable follow-up to this active report.</p>
         @elseif(auth()->user()->role === 'monitoring_personnel' && ! $isSubmitter)
@@ -51,8 +51,9 @@
         @forelse($case->followUps as $followUp)
             @php
                 $followUpContributor = $followUp->creator?->name ?? $case->submitter?->name ?? 'Recorded prior to contributor tracking';
+                $followUpContributorArchived = $followUp->creator?->isArchived() ?? $case->submitter?->isArchived() ?? false;
             @endphp
-            <div class="history-entry"><span class="history-dot"></span><div><div class="history-head"><strong>{{ ucwords($followUp->case_status) }}</strong><time>{{ $followUp->created_at->format('M j, Y g:i A') }}</time></div><p>{{ $followUp->observation }}</p>@if($followUp->action_taken)<small><b>Action recorded:</b> {{ $followUp->action_taken }}</small>@endif<small>Follow-up by {{ $followUpContributor }}@if($followUp->created_by === auth()->id()) <span class="field-help">(You)</span>@endif</small></div></div>
+            <div class="history-entry"><span class="history-dot"></span><div><div class="history-head"><strong>{{ ucwords($followUp->case_status) }}</strong><time>{{ $followUp->created_at->format('M j, Y g:i A') }}</time></div><p>{{ $followUp->observation }}</p>@if($followUp->action_taken)<small><b>Action recorded:</b> {{ $followUp->action_taken }}</small>@endif<small>Follow-up by {{ $followUpContributor }}@if($followUpContributorArchived) <span class="field-help">(Archived)</span>@endif @if($followUp->created_by === auth()->id()) <span class="field-help">(You)</span>@endif</small></div></div>
         @empty
             <p class="field-help">No follow-up observations have been added.</p>
         @endforelse

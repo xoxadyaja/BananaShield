@@ -19,6 +19,7 @@ class AuthController extends Controller
         if (! $user || ! Hash::check($credentials['password'], $user->password)) {
             return back()->withErrors(['email' => 'The email address or password is incorrect.'])->onlyInput('email');
         }
+        if ($user->isArchived()) return back()->withErrors(['email' => 'This account has been archived. Login access has been revoked; please contact BananaShield support.'])->onlyInput('email');
         if ($user->status !== 'active') return back()->withErrors(['email' => 'This account is inactive. Please contact BananaShield support.'])->onlyInput('email');
         Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();

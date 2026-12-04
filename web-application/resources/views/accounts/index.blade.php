@@ -14,20 +14,28 @@
         <div><h2>Monitoring personnel accounts</h2><p>Review authorized screening personnel, their status, and submitted reports.</p></div>
         <span>{{ $monitoringAccounts->total() }} {{ \Illuminate\Support\Str::plural('account', $monitoringAccounts->total()) }}</span>
     </header>
+    <nav class="filter-tabs" aria-label="Account status filter">
+        <a class="{{ $accountScope === 'active' ? 'active' : '' }}" href="{{ route('accounts.index') }}" @if($accountScope === 'active') aria-current="page" @endif>Active</a>
+        <a class="{{ $accountScope === 'archived' ? 'active' : '' }}" href="{{ route('accounts.index', ['scope' => 'archived']) }}" @if($accountScope === 'archived') aria-current="page" @endif>Archived</a>
+    </nav>
     <div class="account-manager-grid">
         <span class="sr-only">Create monitoring account</span>
         <section class="account-list card" aria-labelledby="account-directory-title">
             <header class="account-list-head">
-                <div><h3 id="account-directory-title">Authorized personnel</h3><p>Open a profile to update access or review activity.</p></div>
+                <div><h3 id="account-directory-title">{{ $accountScope === 'archived' ? 'Archived personnel' : 'Authorized personnel' }}</h3><p>{{ $accountScope === 'archived' ? 'Archived accounts retain their historical reports and follow-ups.' : 'Open a profile to update access or review activity.' }}</p></div>
             </header>
             <div class="account-scroll" tabindex="0" aria-label="Monitoring Personnel account list">
                 @forelse($monitoringAccounts as $account)
                     <article class="account-card">
                         <span class="account-avatar" aria-hidden="true">{{ strtoupper(substr($account->name, 0, 2)) }}</span>
-                        <div class="account-identity"><strong>{{ $account->name }}</strong><span>{{ $account->email }}</span><small>{{ $account->submitted_cases_count }} submitted {{ \Illuminate\Support\Str::plural('report', $account->submitted_cases_count) }}</small></div>
+                        <div class="account-identity"><strong>{{ $account->name }}@if($account->isArchived()) <small>(Archived)</small>@endif</strong><span>{{ $account->email }}</span><small>{{ $account->submitted_cases_count }} submitted {{ \Illuminate\Support\Str::plural('report', $account->submitted_cases_count) }}@if($account->isArchived()) &middot; Archived {{ $account->archived_at?->format('M j, Y') }}@endif</small></div>
                         <div class="account-row-actions">
-                            <span class="case-status {{ $account->status === 'active' ? 'success' : 'warning' }}">{{ ucfirst($account->status) }}</span>
-                            <a class="btn btn-secondary account-edit-button" href="{{ route('accounts.show', $account) }}" aria-label="Edit account for {{ $account->name }}">Edit</a>
+                            <span class="case-status {{ $account->isArchived() ? 'warning' : ($account->status === 'active' ? 'success' : 'warning') }}">{{ $account->isArchived() ? 'Archived' : ucfirst($account->status) }}</span>
+                            @if($account->isArchived())
+                                <form method="POST" action="{{ route('accounts.restore', $account) }}">@csrf<button class="btn btn-secondary account-edit-button" type="submit">Restore</button></form>
+                            @else
+                                <a class="btn btn-secondary account-edit-button" href="{{ route('accounts.show', $account) }}" aria-label="Edit account for {{ $account->name }}">Edit</a>
+                            @endif
                         </div>
                     </article>
                 @empty

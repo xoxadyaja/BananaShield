@@ -7,6 +7,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use LogicException;
 
 class User extends Authenticatable
 {
@@ -24,6 +25,7 @@ class User extends Authenticatable
         'password',
         'role',
         'status',
+        'archived_at',
     ];
 
     /**
@@ -45,6 +47,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'archived_at' => 'datetime',
             'password' => 'hashed',
         ];
     }
@@ -61,11 +64,42 @@ class User extends Authenticatable
 
     public function isOperational(): bool
     {
-        return in_array($this->role, ['farm_owner', 'monitoring_personnel'], true);
+        return ! $this->isArchived()
+            && $this->status === 'active'
+            && in_array($this->role, ['farm_owner', 'monitoring_personnel'], true);
     }
 
     public function canSubmitScreenings(): bool
     {
-        return $this->role === 'monitoring_personnel';
+        return $this->isOperational() && $this->role === 'monitoring_personnel';
+    }
+
+    public function isArchived(): bool
+    {
+        return $this->archived_at !== null;
+    }
+
+    public function canLogIn(): bool
+    {
+        return ! $this->isArchived() && $this->status === 'active';
+    }
+
+    public function archive(): void
+    {
+        if ($this->role === 'system_administrator' && static::query()
+            ->where('role', 'system_administrator')
+            ->where('status', 'active')
+            ->whereNull('archived_at')
+            ->whereKeyNot($this->getKey())
+            ->doesntExist()) {
+            throw new LogicException('The last active system administrator cannot be archived.');
+        }
+
+        $this->forceFill(['archived_at' => now(), 'status' => 'inactive'])->save();
+    }
+
+    public function restore(): void
+    {
+        $this->forceFill(['archived_at' => null, 'status' => 'active'])->save();
     }
 }

@@ -795,8 +795,8 @@ class RevisedSpecificationTest extends TestCase
             ->assertSee('Monitoring account details')
             ->assertSee('1')
             ->assertSee('Submitted reports')
-            ->assertSee('Delete account')
-            ->assertSee('This account has farm records and cannot be deleted.');
+            ->assertSee('Archive account')
+            ->assertDontSee('Delete account');
 
         $this->actingAs($owner)->patch("/accounts/{$account->id}", [
             'name' => 'Updated Field Monitor',
@@ -819,30 +819,31 @@ class RevisedSpecificationTest extends TestCase
             'entity_id' => $account->id,
         ]);
 
-        $this->actingAs($owner)->delete("/accounts/{$account->id}")
-            ->assertRedirect()
-            ->assertSessionHasErrors('account');
-        $this->assertDatabaseHas('users', ['id' => $account->id]);
-
-        $deletableAccount = User::factory()->create([
-            'name' => 'Unused Monitor',
-            'email' => 'unused.monitor@example.test',
-            'role' => 'monitoring_personnel',
-            'status' => 'active',
-        ]);
-        $this->actingAs($owner)->get("/accounts/{$deletableAccount->id}")
+        $this->actingAs($owner)->get("/accounts/{$account->id}")
             ->assertOk()
-            ->assertSee('Delete account')
-            ->assertSee('Permanently remove this unused account.');
-        $this->actingAs($owner)->delete("/accounts/{$deletableAccount->id}")
+            ->assertSee('Archive account')
+            ->assertDontSee('Delete account');
+        $this->actingAs($owner)->post("/accounts/{$account->id}/archive")
             ->assertRedirect('/accounts')
             ->assertSessionHas('success');
-        $this->assertDatabaseMissing('users', ['id' => $deletableAccount->id]);
+        $account->refresh();
+        $this->assertNotNull($account->archived_at);
+        $this->assertSame('inactive', $account->status);
+        $this->assertDatabaseHas('users', ['id' => $account->id]);
         $this->assertDatabaseHas('audit_logs', [
             'user_id' => $owner->id,
-            'action' => 'farm.monitoring_account_deleted',
-            'entity_id' => $deletableAccount->id,
+            'action' => 'farm.monitoring_account_archived',
+            'entity_id' => $account->id,
         ]);
+        $this->actingAs($owner)->get('/accounts?scope=archived')->assertOk()->assertSee('Updated Field Monitor')->assertSee('Restore');
+        $this->actingAs($owner)->post("/accounts/{$account->id}/restore")
+            ->assertRedirect('/accounts?scope=archived')
+            ->assertSessionHas('success');
+        $account->refresh();
+        $this->assertNull($account->archived_at);
+        $this->assertSame('active', $account->status);
+        $this->actingAs($owner)->delete("/accounts/{$account->id}")->assertMethodNotAllowed();
+        $this->actingAs($owner)->post("/accounts/{$owner->id}/archive")->assertUnprocessable();
 
         $this->actingAs($owner)->get("/accounts/{$owner->id}")->assertNotFound();
 
@@ -857,5 +858,69 @@ class RevisedSpecificationTest extends TestCase
         ])->assertForbidden();
 
         $this->assertDatabaseMissing('users', ['email' => 'unauthorized@example.test']);
+    }
+
+    public function test_archived_personnel_cannot_log_in_and_historical_attribution_remains_available(): void
+    {
+        $owner = $this->user('farm_owner');
+        $monitor = User::factory()->create([
+            'name' => 'Retired Monitor',
+            'email' => 'retired.monitor@example.test',
+            'password' => 'SecurePass123',
+            'role' => 'monitoring_personnel',
+            'status' => 'active',
+        ]);
+        $case = PlantCase::create([
+            'case_number' => 'BS-ARCHIVED-ACCOUNT',
+            'submitted_by' => $monitor->id,
+            'screening_path' => 'leaf',
+            'observed_at' => '2026-12-04',
+            'status' => 'open',
+            'review_status' => 'pending',
+        ]);
+        FollowUp::create([
+            'case_id' => $case->id,
+            'observation' => 'Recorded before retirement.',
+            'case_status' => 'unchanged',
+            'created_by' => $monitor->id,
+        ]);
+
+        $monitor->archive();
+        $monitor->refresh();
+        $this->assertTrue($monitor->isArchived());
+        $this->assertSame('inactive', $monitor->status);
+        $this->assertDatabaseHas('cases', ['id' => $case->id, 'submitted_by' => $monitor->id]);
+        $this->assertDatabaseHas('follow_ups', ['case_id' => $case->id, 'created_by' => $monitor->id]);
+
+        $this->from('/login')->post('/login', ['email' => $monitor->email, 'password' => 'SecurePass123'])
+            ->assertRedirect('/login')
+            ->assertSessionHasErrors('email');
+        $this->actingAs($monitor)->get('/dashboard')
+            ->assertRedirect('/login')
+            ->assertSessionHasErrors('email');
+
+        $this->actingAs($owner)->get("/cases/{$case->id}")
+            ->assertOk()
+            ->assertSee('Reported by Retired Monitor')
+            ->assertSee('Follow-up by Retired Monitor')
+            ->assertSee('(Archived)');
+        $this->get('/analytics')->assertOk()
+            ->assertViewHas('analytics', fn ($analytics) => $analytics['summary']['total'] === 1);
+    }
+
+    public function test_restoring_an_archived_monitoring_account_restores_login_access(): void
+    {
+        $monitor = User::factory()->create([
+            'email' => 'restored.monitor@example.test',
+            'password' => 'SecurePass123',
+            'role' => 'monitoring_personnel',
+            'status' => 'active',
+        ]);
+
+        $monitor->archive();
+        $monitor->restore();
+
+        $this->post('/login', ['email' => $monitor->email, 'password' => 'SecurePass123'])
+            ->assertRedirect('/dashboard');
     }
 }

@@ -11,6 +11,7 @@
 
 <section class="account-detail-grid">
     <div class="account-edit-column">
+        @if(! $account->isArchived())
         <form class="card card-pad form-stack account-edit-form" method="POST" action="{{ route('accounts.update', $account) }}">
             @csrf @method('PATCH')
             <div class="settings-card-head">
@@ -28,34 +29,30 @@
             <button class="btn btn-primary" type="submit">Save account changes</button>
         </form>
 
-        <section class="card card-pad account-danger-zone" aria-labelledby="delete-account-heading">
+        <section class="card card-pad account-danger-zone" aria-labelledby="archive-account-heading">
             <div>
-                <h2 id="delete-account-heading">Delete account</h2>
-                @if($account->submitted_cases_count === 0 && $account->follow_ups_count === 0)
-                    <p>Permanently remove this unused account. This action cannot be undone.</p>
-                @else
-                    <p id="delete-account-restriction">This account has farm records and cannot be deleted. Set its status to Inactive instead.</p>
-                @endif
+                <h2 id="archive-account-heading">Archive account</h2>
+                <p>Revoke login access while preserving this person's reports, follow-ups, and analytics history.</p>
             </div>
-            @if($account->submitted_cases_count === 0 && $account->follow_ups_count === 0)
-                <form method="POST" action="{{ route('accounts.destroy', $account) }}" onsubmit="return confirm('Delete this monitoring account? This action cannot be undone.')">
-                    @csrf @method('DELETE')
-                    <button class="btn btn-danger" type="submit">Delete account</button>
-                </form>
-            @else
-                <button class="btn btn-danger" type="button" disabled aria-describedby="delete-account-restriction">Delete account</button>
-            @endif
+            <form method="POST" action="{{ route('accounts.archive', $account) }}" onsubmit="return confirm('Archive this monitoring account? Login access will be revoked, but historical reports and follow-ups will be preserved.')">
+                @csrf
+                <button class="btn btn-danger" type="submit">Archive account</button>
+            </form>
         </section>
+        @else
+        <section class="card card-pad account-danger-zone"><h2>Archived account</h2><p>This account was archived {{ $account->archived_at?->format('M j, Y g:i A') }}. Historical reports and follow-ups remain preserved.</p><form method="POST" action="{{ route('accounts.restore', $account) }}">@csrf<button class="btn btn-primary" type="submit">Restore account</button></form></section>
+        @endif
     </div>
 
     <aside class="card card-pad account-profile">
-        <div class="account-profile-head"><span class="account-profile-avatar" aria-hidden="true">{{ strtoupper(substr($account->name, 0, 2)) }}</span><div><h2>{{ $account->name }}</h2><span class="case-status {{ $account->status === 'active' ? 'success' : 'warning' }}">{{ ucfirst($account->status) }}</span></div></div>
+        <div class="account-profile-head"><span class="account-profile-avatar" aria-hidden="true">{{ strtoupper(substr($account->name, 0, 2)) }}</span><div><h2>{{ $account->name }}</h2><span class="case-status {{ $account->isArchived() ? 'warning' : ($account->status === 'active' ? 'success' : 'warning') }}">{{ $account->isArchived() ? 'Archived' : ucfirst($account->status) }}</span></div></div>
         <dl class="settings-summary-list">
             <div><dt>Role</dt><dd>Monitoring Personnel</dd></div>
             <div><dt>Email</dt><dd class="account-email">{{ $account->email }}</dd></div>
             <div><dt>Submitted reports</dt><dd>{{ number_format($account->submitted_cases_count) }}</dd></div>
             <div><dt>Latest observation</dt><dd>{{ $latestCase?->observed_at?->format('M j, Y') ?? 'No reports submitted' }}</dd></div>
             <div><dt>Account created</dt><dd>{{ $account->created_at?->format('M j, Y') ?? 'Not available' }}</dd></div>
+            @if($account->isArchived())<div><dt>Archived</dt><dd>{{ $account->archived_at?->format('M j, Y g:i A') }}</dd></div>@endif
         </dl>
         <div class="notice notice-green"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg><span>Editing this account does not change its historical screening results or submitted farm cases.</span></div>
     </aside>

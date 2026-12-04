@@ -5,21 +5,27 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
 class MonitoringAccountController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
+        $accountScope = $request->validate([
+            'scope' => 'nullable|in:active,archived',
+        ])['scope'] ?? 'active';
+
         $monitoringAccounts = User::query()
             ->where('role', 'monitoring_personnel')
+            ->when($accountScope === 'active', fn ($query) => $query->whereNull('archived_at'))
+            ->when($accountScope === 'archived', fn ($query) => $query->whereNotNull('archived_at'))
             ->withCount(['submittedCases' => fn ($query) => $query->reportable()])
             ->orderBy('name')
-            ->paginate(12);
+            ->paginate(12)
+            ->withQueryString();
 
-        return view('accounts.index', compact('monitoringAccounts'));
+        return view('accounts.index', compact('monitoringAccounts', 'accountScope'));
     }
 
     public function store(Request $request, AuditLogger $audit)
@@ -60,6 +66,7 @@ class MonitoringAccountController extends Controller
     public function update(Request $request, User $account, AuditLogger $audit)
     {
         $this->ensureMonitoringAccount($account);
+        abort_if($account->isArchived(), 422, 'Restore this archived account before editing it.');
 
         $data = $request->validate([
             'name' => 'required|string|max:120',
@@ -88,27 +95,33 @@ class MonitoringAccountController extends Controller
         return back()->with('success', 'Monitoring Personnel account updated.');
     }
 
-    public function destroy(User $account, AuditLogger $audit)
+    public function archive(Request $request, User $account, AuditLogger $audit)
+    {
+        abort_if($account->is($request->user()), 422, 'You cannot archive your current account.');
+        $this->ensureMonitoringAccount($account);
+        abort_if($account->isArchived(), 422, 'This account is already archived.');
+
+        $account->archive();
+        $audit->record('farm.monitoring_account_archived', $account, metadata: [
+            'name' => $account->name,
+            'role' => $account->role,
+        ]);
+
+        return redirect()->route('accounts.index')->with('success', 'Monitoring Personnel account archived. Login access has been revoked and historical records remain available.');
+    }
+
+    public function restore(User $account, AuditLogger $audit)
     {
         $this->ensureMonitoringAccount($account);
+        abort_unless($account->isArchived(), 422, 'This account is not archived.');
 
-        if ($account->submittedCases()->exists() || $account->followUps()->exists()) {
-            return back()->withErrors([
-                'account' => 'This account has farm records and cannot be deleted. Set its status to Inactive instead.',
-            ]);
-        }
+        $account->restore();
+        $audit->record('farm.monitoring_account_restored', $account, metadata: [
+            'name' => $account->name,
+            'role' => $account->role,
+        ]);
 
-        $accountId = $account->id;
-        $accountName = $account->name;
-        DB::transaction(function () use ($account, $accountId, $accountName, $audit) {
-            $account->delete();
-            $audit->record('farm.monitoring_account_deleted', User::class, $accountId, [
-                'name' => $accountName,
-                'role' => 'monitoring_personnel',
-            ]);
-        });
-
-        return redirect()->route('accounts.index')->with('success', 'Monitoring Personnel account deleted.');
+        return redirect()->route('accounts.index', ['scope' => 'archived'])->with('success', 'Monitoring Personnel account restored and can sign in again.');
     }
 
     private function ensureMonitoringAccount(User $account): void

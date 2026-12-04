@@ -55,7 +55,8 @@ Route::middleware(['auth', 'role:farm_owner'])->prefix('accounts')->name('accoun
     Route::post('/', [MonitoringAccountController::class, 'store'])->middleware('throttle:10,1')->name('store');
     Route::get('/{account}', [MonitoringAccountController::class, 'show'])->name('show');
     Route::patch('/{account}', [MonitoringAccountController::class, 'update'])->middleware('throttle:20,1')->name('update');
-    Route::delete('/{account}', [MonitoringAccountController::class, 'destroy'])->middleware('throttle:10,1')->name('destroy');
+    Route::post('/{account}/archive', [MonitoringAccountController::class, 'archive'])->middleware('throttle:10,1')->name('archive');
+    Route::post('/{account}/restore', [MonitoringAccountController::class, 'restore'])->middleware('throttle:10,1')->name('restore');
 });
 Route::get('/advisories',AdvisoryController::class)
     ->middleware(['auth', 'role:farm_owner,monitoring_personnel,system_administrator'])->name('advisories');
