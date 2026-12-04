@@ -46,6 +46,7 @@ Route::middleware(['auth', 'role:farm_owner'])->prefix('farm-settings')->name('f
     Route::post('/blocks', [FarmSettingsController::class, 'storeBlocks'])->name('blocks.store');
     Route::post('/farms/{farm}/blocks', [FarmSettingsController::class, 'storeFarmSection'])->name('farms.blocks.store');
     Route::post('/farms/{farm}/blocks/batch', [FarmSettingsController::class, 'storeFarmSections'])->name('farms.blocks.batch-store');
+    Route::post('/farms/{farm}/generate-structure', [FarmSettingsController::class, 'generateStructure'])->name('farms.generate-structure');
     Route::patch('/farms/{farm}/blocks/{section}', [FarmSettingsController::class, 'updateFarmSection'])->name('farms.blocks.update');
     Route::post('/sections', [FarmSettingsController::class, 'storeSection'])->name('sections.store');
     Route::patch('/sections/{section}', [FarmSettingsController::class, 'updateSection'])->name('sections.update');

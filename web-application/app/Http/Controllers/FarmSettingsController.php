@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\FarmProfile;
 use App\Models\FarmSection;
 use App\Services\AuditLogger;
+use App\Services\FarmStructureGenerator;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -113,6 +114,43 @@ class FarmSettingsController extends Controller
         }
 
         return back()->with('success', count($data['blocks']).' farm blocks added.');
+    }
+
+    public function generateStructure(
+        Request $request,
+        FarmProfile $farm,
+        FarmStructureGenerator $generator,
+        AuditLogger $audit,
+    ) {
+        $this->ensureManagedFarm($request, $farm);
+        $data = $request->validate([
+            'location_prefix' => ['required', 'string', 'regex:/^[A-Z]{2,4}$/'],
+            'block_count' => ['required', 'integer', Rule::in([5, 10])],
+            'plants_per_block' => ['required', 'integer', 'min:1', 'max:100'],
+            'starting_sequence' => ['required', 'integer', 'min:1', 'max:9999'],
+        ]);
+        if ($data['starting_sequence'] + ($data['block_count'] * $data['plants_per_block']) - 1 > 9999) {
+            throw ValidationException::withMessages([
+                'starting_sequence' => 'The selected range must fit within a four-digit sequence.',
+            ]);
+        }
+
+        $sections = $generator->generate(
+            $farm,
+            $data['location_prefix'],
+            (int) $data['block_count'],
+            (int) $data['plants_per_block'],
+            (int) $data['starting_sequence'],
+        );
+        $audit->record('farm.structure_generated', $farm, metadata: [
+            'prefix' => $data['location_prefix'],
+            'block_count' => (int) $data['block_count'],
+            'plants_per_block' => (int) $data['plants_per_block'],
+            'starting_sequence' => (int) $data['starting_sequence'],
+            'generated_block_ids' => $sections->pluck('id')->all(),
+        ]);
+
+        return back()->with('success', $sections->count().' blocks and their plant codenames were generated. Existing blocks were not removed.');
     }
 
     public function updateFarmSection(Request $request, FarmProfile $farm, FarmSection $section, AuditLogger $audit)

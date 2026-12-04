@@ -67,6 +67,19 @@
                                 <span class="farm-block-count"><strong>{{ $farm->sections->count() }}</strong> {{ \Illuminate\Support\Str::plural('block', $farm->sections->count()) }}</span>
                             </div>
 
+                            <form class="farm-record-card form-stack" method="POST" action="{{ route('farm-settings.farms.generate-structure', $farm) }}">
+                                @csrf
+                                <div class="farm-editor-heading"><h4>Generate blocks and codenames</h4><p>Create Block A–E or Block A–J with sequential plant references. Existing blocks are updated when names match; no blocks are deleted.</p></div>
+                                <div class="field-grid farm-block-fields">
+                                    <label class="field"><span class="field-label">Location prefix</span><input required class="input" name="location_prefix" value="{{ old('location_prefix') }}" maxlength="4" pattern="[A-Z]{2,4}" placeholder="TP" style="text-transform:uppercase" aria-describedby="prefix-help-{{ $farm->id }}"></label>
+                                    <label class="field"><span class="field-label">Number of blocks</span><select class="input" name="block_count"><option value="5" @selected(old('block_count', '5') === '5')>5 (Block A–E)</option><option value="10" @selected(old('block_count') === '10')>10 (Block A–J)</option></select></label>
+                                    <label class="field"><span class="field-label">Plants per block</span><input required type="number" min="1" max="100" class="input" name="plants_per_block" value="{{ old('plants_per_block', 15) }}"></label>
+                                    <label class="field"><span class="field-label">Starting sequence</span><input required type="number" min="1" max="9999" class="input" name="starting_sequence" value="{{ old('starting_sequence', 1001) }}"></label>
+                                </div>
+                                <p id="prefix-help-{{ $farm->id }}" class="field-help">Example: TP + 1001 creates TP1001A in Block A. The four-digit sequence continues through every generated block.</p>
+                                <button class="btn btn-secondary" type="submit">Generate blocks and codenames</button>
+                            </form>
+
                             @php($isEditingFarm = (string) old('_editing_farm_id') === (string) $farm->id)
                             @php($farmBatchBlocks = $isEditingFarm ? old('blocks', [[]]) : [[]])
                             @php($farmBatchBlocks = is_array($farmBatchBlocks) && count($farmBatchBlocks) ? $farmBatchBlocks : [[]])
