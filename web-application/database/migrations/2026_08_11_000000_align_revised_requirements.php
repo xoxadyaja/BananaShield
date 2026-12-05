@@ -38,6 +38,7 @@ return new class extends Migration {
         Schema::table('advisories', fn (Blueprint $table) => $table->dropColumn('version_label'));
         Schema::table('cases', function (Blueprint $table) {
             $table->dropConstrainedForeignId('reviewed_by');
+            $table->dropIndex(['review_status']);
             $table->dropColumn(['review_status', 'review_notes', 'reviewed_at']);
         });
     }

@@ -125,18 +125,18 @@ class CaseController extends Controller
             $like = "%{$search}%";
             $query->where(function ($searchQuery) use ($like) {
                 $searchQuery
-                    ->where('case_number', 'like', $like)
-                    ->orWhere('farm_section', 'like', $like)
-                    ->orWhere('tree_codename', 'like', $like)
-                    ->orWhere('variety', 'like', $like)
-                    ->orWhere('status', 'like', $like)
-                    ->orWhere('review_status', 'like', $like)
-                    ->orWhere('screening_path', 'like', $like)
+                    ->whereLike('case_number', $like)
+                    ->orWhereLike('farm_section', $like)
+                    ->orWhereLike('tree_codename', $like)
+                    ->orWhereLike('variety', $like)
+                    ->orWhereLike('status', $like)
+                    ->orWhereLike('review_status', $like)
+                    ->orWhereLike('screening_path', $like)
                     ->orWhereHas('submitter', function ($submitterQuery) use ($like) {
-                        $submitterQuery->where('name', 'like', $like)->orWhere('email', 'like', $like);
+                        $submitterQuery->whereLike('name', $like)->orWhereLike('email', $like);
                     })
                     ->orWhereHas('predictions', function ($predictionQuery) use ($like) {
-                        $predictionQuery->where('display_label', 'like', $like)->orWhere('predicted_class', 'like', $like);
+                        $predictionQuery->whereLike('display_label', $like)->orWhereLike('predicted_class', $like);
                     });
             });
         }

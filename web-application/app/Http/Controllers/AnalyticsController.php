@@ -67,10 +67,13 @@ class AnalyticsController extends Controller
 
         $trendStart = CarbonImmutable::now()->startOfMonth()->subMonths(5);
         $trendEnd = CarbonImmutable::now()->startOfMonth()->addMonth();
+        $monthExpression = $records->getConnection()->getDriverName() === 'pgsql'
+            ? "TO_CHAR(created_at, 'YYYY-MM')"
+            : 'SUBSTR(created_at, 1, 7)';
         $monthCounts = (clone $records)
             ->where('created_at', '>=', $trendStart)->where('created_at', '<', $trendEnd)
-            ->selectRaw('SUBSTR(created_at, 1, 7) as month_key, '.$this->countColumns())
-            ->groupByRaw('SUBSTR(created_at, 1, 7)')->get()->keyBy('month_key');
+            ->selectRaw($monthExpression.' as month_key, '.$this->countColumns())
+            ->groupByRaw($monthExpression)->get()->keyBy('month_key');
         $trend = collect(range(0, 5))->map(function ($offset) use ($trendStart, $monthCounts) {
             $month = $trendStart->addMonths($offset);
             return [

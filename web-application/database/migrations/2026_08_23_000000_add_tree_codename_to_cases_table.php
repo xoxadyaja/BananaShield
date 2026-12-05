@@ -16,6 +16,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('cases', function (Blueprint $table) {
+            $table->dropIndex(['tree_codename']);
             $table->dropColumn('tree_codename');
         });
     }
