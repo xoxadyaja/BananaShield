@@ -26,11 +26,16 @@ class BeneficiaryFarmStructureTest extends TestCase
         $this->assertDatabaseCount('farm_sections', 15);
 
         foreach ([
-            ['Tundan', 'Padada', 'TP'],
-            ['Cardava', 'Bansalan', 'BN'],
-            ['Binangay', 'Matanao', 'MT'],
-        ] as [$name, $municipality, $prefix]) {
-            $farm = FarmProfile::query()->where('farm_name', $name)->where('municipality', $municipality)->firstOrFail();
+            ['Tulugan', 'Tulugan', 'Lakatan, Latondan, Cardava', 'TP'],
+            ['Tanwalang', 'Tanwalang', 'Cardava', 'TWP'],
+            ['Katipunan', 'Katipunan', 'Lakatan (Binangay)', 'KP'],
+        ] as [$name, $barangay, $varieties, $prefix]) {
+            $farm = FarmProfile::query()
+                ->where('farm_name', $name)
+                ->where('barangay', $barangay)
+                ->where('municipality', 'Padada')
+                ->firstOrFail();
+            $this->assertSame($varieties, $farm->primary_varieties);
             $this->assertSame(5, $farm->sections()->count());
 
             foreach (range(0, 4) as $index) {
@@ -43,6 +48,28 @@ class BeneficiaryFarmStructureTest extends TestCase
                 $this->assertSame(sprintf('%s%04d%s', $prefix, $start + 14, $letter), $block->plant_codenames[14]);
             }
         }
+    }
+
+    public function test_beneficiary_seeder_updates_legacy_placeholder_in_place_and_preserves_its_cases(): void
+    {
+        $monitor = User::factory()->create(['role' => 'monitoring_personnel', 'status' => 'active']);
+        $placeholder = FarmProfile::create([
+            'farm_name' => 'Tundan', 'barangay' => 'Tologan', 'municipality' => 'Padada',
+            'province' => 'Davao del Sur', 'primary_varieties' => 'Tundan',
+        ]);
+        $case = PlantCase::create([
+            'case_number' => 'BS-PLACEHOLDER-FARM', 'submitted_by' => $monitor->id,
+            'farm_profile_id' => $placeholder->id, 'screening_path' => 'auto_detected',
+            'observed_at' => now()->toDateString(), 'status' => 'open', 'review_status' => 'pending',
+        ]);
+
+        app(BeneficiaryFarmSeeder::class)->run();
+
+        $updated = FarmProfile::query()->where('farm_name', 'Tulugan')->where('barangay', 'Tulugan')->firstOrFail();
+        $this->assertSame($placeholder->id, $updated->id);
+        $this->assertSame('Lakatan, Latondan, Cardava', $updated->primary_varieties);
+        $this->assertDatabaseHas('cases', ['id' => $case->id, 'farm_profile_id' => $updated->id]);
+        $this->assertDatabaseCount('farm_profiles', 3);
     }
 
     public function test_farm_owner_can_generate_five_or_ten_blocks_without_removing_blocks_with_cases(): void
@@ -94,7 +121,7 @@ class BeneficiaryFarmStructureTest extends TestCase
         $owner = User::factory()->create(['role' => 'farm_owner', 'status' => 'active']);
         $monitor = User::factory()->create(['role' => 'monitoring_personnel', 'status' => 'active']);
         $farm = FarmProfile::create([
-            'farm_name' => 'Tundan', 'municipality' => 'Padada',
+            'farm_name' => 'Tulugan', 'barangay' => 'Tulugan', 'municipality' => 'Padada',
             'province' => 'Davao del Sur', 'managed_by' => $owner->id,
         ]);
         app(FarmStructureGenerator::class)->generate($farm, 'TP');
