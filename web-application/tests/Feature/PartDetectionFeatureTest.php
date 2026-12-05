@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\FarmProfile;
+use App\Models\FarmSection;
 use App\Models\User;
 use App\Services\MockPredictionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -87,7 +89,13 @@ class PartDetectionFeatureTest extends TestCase
         ]);
         $this->mock(MockPredictionService::class, fn ($mock) => $mock->shouldNotReceive('predict'));
 
+        $block = FarmSection::create([
+            'farm_profile_id' => FarmProfile::create(['farm_name' => 'Test Farm'])->id,
+            'name' => 'North Block', 'active' => true,
+        ]);
         $this->actingAs($this->monitor())->from('/screenings/new')->post('/screenings', [
+            'farm_profile_id' => $block->farm_profile_id,
+            'farm_section_id' => $block->id,
             'image' => $this->image('dog.png'),
             'observed_at' => '2026-09-24',
         ])->assertRedirect('/screenings/new')->assertSessionHasErrors('image');
@@ -103,6 +111,11 @@ class PartDetectionFeatureTest extends TestCase
             'services.bananashield.part_detection_mode' => 'mock',
             'services.bananashield.part_detection_mock_scenario' => 'Pseudostem',
         ]);
+        $block = FarmSection::create([
+            'farm_profile_id' => FarmProfile::create(['farm_name' => 'Test Farm'])->id,
+            'name' => 'North Block', 'active' => true,
+            'plant_codenames' => ['NB-L014', 'NB-W027'],
+        ]);
         $monitor = $this->monitor();
         $receipt = $this->actingAs($monitor)->postJson('/screenings/detect-part', [
             'image' => $this->image(),
@@ -113,6 +126,8 @@ class PartDetectionFeatureTest extends TestCase
         });
 
         $this->actingAs($monitor)->post('/screenings', [
+            'farm_profile_id' => $block->farm_profile_id,
+            'farm_section_id' => $block->id,
             'image' => $this->image(),
             'part_detection_receipt' => $receipt,
             'observed_at' => '2026-09-24',

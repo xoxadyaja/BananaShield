@@ -102,6 +102,11 @@ class RevisedSpecificationTest extends TestCase
     public function test_automatic_image_area_analysis_saves_predictions_from_the_shared_four_class_contract(): void
     {
         config(['services.bananashield.mode' => 'mock']);
+        $block = FarmSection::create([
+            'farm_profile_id' => FarmProfile::create(['farm_name' => 'Test Farm'])->id,
+            'name' => 'North Block', 'active' => true,
+            'plant_codenames' => ['NB-L014', 'NB-W027'],
+        ]);
         $monitor = $this->user('monitoring_personnel');
         $this->mock(MockPredictionService::class, function ($mock) {
             $mock->shouldReceive('predict')->twice()->andReturnUsing(
@@ -118,6 +123,8 @@ class RevisedSpecificationTest extends TestCase
 
         foreach (['NB-L014', 'NB-W027'] as $treeCodename) {
             $this->actingAs($monitor)->post('/screenings', [
+                'farm_profile_id' => $block->farm_profile_id,
+                'farm_section_id' => $block->id,
                 'image' => $this->image(),
                 'variety' => 'Cardava',
                 'observed_at' => '2026-08-11',
@@ -293,6 +300,18 @@ class RevisedSpecificationTest extends TestCase
             'farm_section_id' => $northBlock->id,
             'tree_codename' => 'RB-P001',
         ])->assertRedirect('/screenings/new')->assertSessionHasErrors('tree_codename');
+
+        $this->actingAs($monitor)->from('/screenings/new')->post('/screenings', [
+            'image' => $this->image(),
+            'observed_at' => '2026-08-11',
+            'farm_profile_id' => $farm->id,
+        ])->assertRedirect('/screenings/new')->assertSessionHasErrors('farm_section_id');
+
+        $this->actingAs($monitor)->from('/screenings/new')->post('/screenings', [
+            'image' => $this->image(),
+            'observed_at' => '2026-08-11',
+            'farm_section_id' => $northBlock->id,
+        ])->assertRedirect('/screenings/new')->assertSessionHasErrors('farm_profile_id');
     }
 
     public function test_follow_ups_can_be_saved_with_or_without_an_image_without_selecting_a_view(): void
@@ -346,6 +365,11 @@ class RevisedSpecificationTest extends TestCase
     public function test_image_area_is_automatically_assigned_without_manual_input(): void
     {
         config(['services.bananashield.mode' => 'mock']);
+        $block = FarmSection::create([
+            'farm_profile_id' => FarmProfile::create(['farm_name' => 'Test Farm'])->id,
+            'name' => 'North Block', 'active' => true,
+            'plant_codenames' => ['NB-L014', 'NB-W027'],
+        ]);
         $monitor = $this->user('monitoring_personnel');
         $this->mock(MockPredictionService::class, function ($mock) {
             $mock->shouldReceive('predict')->once()->andReturn(
@@ -354,6 +378,8 @@ class RevisedSpecificationTest extends TestCase
         });
 
         $this->actingAs($monitor)->post('/screenings', [
+            'farm_profile_id' => $block->farm_profile_id,
+            'farm_section_id' => $block->id,
             'image' => $this->image(),
             'observed_at' => '2026-08-11',
         ])->assertOk()->assertSee('Screening complete and case saved');
@@ -619,9 +645,16 @@ class RevisedSpecificationTest extends TestCase
     {
         config(['services.bananashield.mode' => 'model']);
         Http::fake(['*' => Http::response(['detail' => 'unavailable'], 503)]);
+        $block = FarmSection::create([
+            'farm_profile_id' => FarmProfile::create(['farm_name' => 'Test Farm'])->id,
+            'name' => 'North Block', 'active' => true,
+            'plant_codenames' => ['NB-L014', 'NB-W027'],
+        ]);
         $monitor = $this->user('monitoring_personnel');
 
         $this->actingAs($monitor)->from('/screenings/new')->post('/screenings', [
+            'farm_profile_id' => $block->farm_profile_id,
+            'farm_section_id' => $block->id,
             'image_path' => 'leaf',
             'specific_view' => 'leaf_surface',
             'image' => $this->image(),
