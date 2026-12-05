@@ -35,7 +35,7 @@
             <label class="field"><span class="field-label">Approximate plant age</span><input type="number" min="1" max="3650" name="plant_age" value="{{ old('plant_age') }}" class="input" placeholder="Example: 8"></label>
             <label class="field"><span class="field-label">Age unit</span><select name="plant_age_unit" class="input"><option value="">Not provided</option><option value="weeks" @selected(old('plant_age_unit')==='weeks')>Weeks</option><option value="months" @selected(old('plant_age_unit')==='months')>Months</option><option value="years" @selected(old('plant_age_unit')==='years')>Years</option></select></label>
             <label class="field"><span class="field-label">Farm <small>Registered farms only</small></span><select id="farm-profile-select" name="farm_profile_id" class="input" @disabled($farms->isEmpty()) @required($farms->isNotEmpty())><option value="">{{ $farms->isEmpty() ? 'No registered farms available' : 'Select a farm' }}</option>@foreach($farms as $farm)<option value="{{ $farm->id }}" @selected((string) old('farm_profile_id') === (string) $farm->id)>{{ $farm->farm_name }}{{ $farm->municipality ? ' — '.$farm->municipality : '' }}</option>@endforeach</select><small class="field-help">Choose the farm where this screening was recorded.</small></label>
-            <label class="field"><span class="field-label">Farm section or block <small>Registered blocks only</small></span><select id="farm-section-select" name="farm_section_id" class="input" disabled><option value="">Choose a farm first</option></select><small class="field-help">Only blocks belonging to the selected farm are shown.</small></label>
+            <label class="field"><span class="field-label">Farm section or block <small>Registered blocks only</small></span><select id="farm-section-select" name="farm_section_id" class="input" required disabled><option value="">Choose a farm first</option></select><small class="field-help">Only blocks belonging to the selected farm are shown.</small></label>
             <label class="field"><span class="field-label">Plant codename <small>Registered codenames only</small></span><select id="plant-codename-select" name="tree_codename" class="input" disabled><option value="">Choose a block first</option></select><small class="field-help">Only plant codenames registered in the selected block are shown.</small></label>
             <label class="field field-full"><span class="field-label">Visible observations <span class="field-help">Optional</span></span><textarea name="symptom_notes" class="input" maxlength="2000" placeholder="Describe only what you can see, such as yellowing, spots, or wilting.">{{ old('symptom_notes') }}</textarea></label>
         </div>
@@ -229,7 +229,7 @@ function syncPlants(selected=''){
 
 function syncBlocks(selected='',plant=''){
     const blocks=farmDirectory[farmSelect?.value]||[];
-    setOptions(blockSelect,blocks.map(block=>({value:block.id,label:block.name})),farmSelect?.value?(blocks.length?'Select a block (optional)':'No registered blocks in this farm'):'Choose a farm first',selected);
+    setOptions(blockSelect,blocks.map(block=>({value:block.id,label:block.name})),farmSelect?.value?(blocks.length?'Select a block':'No registered blocks in this farm'):'Choose a farm first',selected);
     syncPlants(plant);
 }
 
