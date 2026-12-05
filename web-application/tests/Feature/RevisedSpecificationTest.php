@@ -469,19 +469,19 @@ class RevisedSpecificationTest extends TestCase
             ->assertDontSee('BS-2026-BLOCKB01')
             ->assertViewHas('cases', fn ($cases) => $cases->total() === 2);
 
-        $this->actingAs($owner)->get('/monitoring?q=Ana%20Field%20Monitor')
+        $this->actingAs($owner)->get('/monitoring?q=ana%20FIELD%20monitor')
             ->assertOk()
             ->assertSee('BS-2026-BLOCKA01')
             ->assertDontSee('BS-2026-BLOCKA02')
             ->assertViewHas('cases', fn ($cases) => $cases->total() === 1);
 
-        $this->actingAs($owner)->get('/monitoring?q=Block%20B&status=worsening')
+        $this->actingAs($owner)->get('/monitoring?q=block%20b&status=worsening')
             ->assertOk()
             ->assertSee('BS-2026-BLOCKB01')
             ->assertDontSee('BS-2026-BLOCKA01')
             ->assertViewHas('cases', fn ($cases) => $cases->total() === 1);
 
-        $this->actingAs($owner)->get('/monitoring?q=BA-T002')
+        $this->actingAs($owner)->get('/monitoring?q=ba-t002')
             ->assertOk()
             ->assertSee('BS-2026-BLOCKA02')
             ->assertDontSee('BS-2026-BLOCKA01')

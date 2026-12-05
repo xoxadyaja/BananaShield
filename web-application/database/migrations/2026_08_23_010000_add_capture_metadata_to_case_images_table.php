@@ -17,6 +17,8 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('case_images', function (Blueprint $table) {
+            $table->dropIndex(['image_path']);
+            $table->dropIndex(['specific_view']);
             $table->dropColumn(['image_path', 'specific_view']);
         });
     }

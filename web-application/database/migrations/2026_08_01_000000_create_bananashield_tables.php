@@ -12,4 +12,25 @@ return new class extends Migration { public function up(): void {
  Schema::create('professional_consultations',fn(Blueprint $t)=>[$t->id(),$t->foreignId('case_id')->constrained('cases')->cascadeOnDelete(),$t->string('reviewer_name'),$t->string('affiliation')->nullable(),$t->string('review_status'),$t->text('professional_notes')->nullable(),$t->boolean('field_inspection_recommended')->default(false),$t->boolean('laboratory_confirmation_recommended')->default(false),$t->timestamp('reviewed_at'),$t->timestamps()]);
  Schema::create('advisories',fn(Blueprint $t)=>[$t->id(),$t->foreignId('disease_id')->constrained('disease_classes'),$t->string('language')->default('en'),$t->text('visible_signs'),$t->text('prevention'),$t->text('containment_reminders'),$t->text('general_guidance'),$t->text('consultation_guidance'),$t->foreignId('reviewed_by')->nullable()->constrained('users'),$t->boolean('active')->default(true),$t->timestamps()]);
  Schema::create('audit_logs',fn(Blueprint $t)=>[$t->id(),$t->foreignId('user_id')->nullable()->constrained('users')->nullOnDelete(),$t->string('action'),$t->string('entity_type'),$t->unsignedBigInteger('entity_id')->nullable(),$t->json('metadata')->nullable(),$t->ipAddress('ip_address')->nullable(),$t->text('user_agent')->nullable(),$t->timestamp('timestamp')->useCurrent()]);
-} public function down():void { Schema::dropIfExists('audit_logs');Schema::dropIfExists('advisories');Schema::dropIfExists('professional_consultations');Schema::dropIfExists('follow_ups');Schema::dropIfExists('predictions');Schema::dropIfExists('case_images');Schema::dropIfExists('cases');Schema::dropIfExists('disease_classes');Schema::dropIfExists('model_versions');Schema::dropIfExists('user_profiles');Schema::table('users',fn(Blueprint $t)=>[$t->dropColumn(['role','status'])]); }};
+}
+
+    public function down(): void
+    {
+        Schema::dropIfExists('audit_logs');
+        Schema::dropIfExists('advisories');
+        Schema::dropIfExists('professional_consultations');
+        Schema::dropIfExists('follow_ups');
+        Schema::dropIfExists('predictions');
+        Schema::dropIfExists('case_images');
+        Schema::dropIfExists('cases');
+        Schema::dropIfExists('disease_classes');
+        Schema::dropIfExists('model_versions');
+        Schema::dropIfExists('user_profiles');
+
+        Schema::table('users', function (Blueprint $table) {
+            $table->dropIndex(['role']);
+            $table->dropIndex(['status']);
+            $table->dropColumn(['role', 'status']);
+        });
+    }
+};
