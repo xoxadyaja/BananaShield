@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+.venv
+__pycache__
+**/__pycache__
+*.py[cod]
+tests
+scripts
+model_files
+README.md
