@@ -5,7 +5,6 @@ namespace Database\Seeders;
 use App\Models\Advisory;
 use App\Models\DiseaseClass;
 use App\Models\FarmProfile;
-use App\Models\ModelVersion;
 use App\Models\User;
 use App\Services\PrototypeContentService;
 use Illuminate\Database\Seeder;
@@ -41,15 +40,7 @@ class DatabaseSeeder extends Seeder
             'managed_by' => $owner?->id,
         ]);
 
-        ModelVersion::updateOrCreate(['version_name' => 'efficientnet-b0-demo-v0.2'], [
-            'screening_path' => 'all',
-            'architecture' => 'EfficientNet-B0 integration (mock output)',
-            'confidence_threshold' => 0.75,
-            'metrics_summary' => null,
-            'model_size' => null,
-            'inference_summary' => 'Integration registry only. Replace with a trained and independently evaluated model before AI_MODE=model.',
-            'active' => true,
-        ]);
+        $this->call(ModelVersionSeeder::class);
 
         $content = app(PrototypeContentService::class)->advisories();
         $descriptions = [

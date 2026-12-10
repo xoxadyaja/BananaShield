@@ -1,5 +1,6 @@
 from io import BytesIO
 import hashlib
+import json
 import os
 import time
 
@@ -19,18 +20,39 @@ MODE = os.getenv("AI_MODE", "mock")
 TOKEN = os.getenv("AI_SERVICE_TOKEN", "change-me")
 MODEL_PATH = os.getenv("MODEL_PATH", "models/efficientnet_b0.keras")
 MODEL_VERSION = os.getenv("MODEL_VERSION", "efficientnet-b0-demo-v0.2" if MODE == "mock" else "configured")
+MODEL_CLASS_NAMES_PATH = os.getenv("MODEL_CLASS_NAMES_PATH", "model_files/bananashield_v2_class_names.json")
 CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", "0.75"))
 
 # The revised system uses one class set and one model regardless of the guided
-# capture path. Paths remain contextual capture instructions only.
+# capture path. Paths remain contextual capture instructions only. This order
+# is the output-index order declared in BananaShield v2's class_names.json:
+# BBTD, Black_Sigatoka, Fusarium_Wilt_Race1, Healthy. Do not reorder these
+# entries unless the deployed model and its class-names artifact change too.
 CLASSES = [
-    ("healthy_banana", "Healthy Banana"),
+    ("banana_bunchy_top_disease", "Banana Bunchy Top Disease"),
     ("black_sigatoka", "Black Sigatoka"),
     ("fusarium_wilt", "Fusarium Wilt"),
-    ("banana_bunchy_top_disease", "Banana Bunchy Top Disease"),
+    ("healthy_banana", "Healthy Banana"),
 ]
+MODEL_CLASS_NAMES = ["BBTD", "Black_Sigatoka", "Fusarium_Wilt_Race1", "Healthy"]
 AUTO_DETECTED_AREA = 'auto_detected'
 _model = None
+
+
+def validate_configured_class_names() -> None:
+    """Refuse model inference when its output-index manifest is not BananaShield v2."""
+    if not os.path.exists(MODEL_CLASS_NAMES_PATH):
+        raise RuntimeError(f"Configured model class-names file was not found: {MODEL_CLASS_NAMES_PATH}")
+    try:
+        with open(MODEL_CLASS_NAMES_PATH, encoding="utf-8") as manifest:
+            class_names = json.load(manifest)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Configured model class-names file is invalid: {MODEL_CLASS_NAMES_PATH}") from exc
+    if class_names != MODEL_CLASS_NAMES:
+        raise RuntimeError(
+            "Configured model class order does not match BananaShield v2: "
+            f"expected {MODEL_CLASS_NAMES}, received {class_names}"
+        )
 
 
 def load_configured_model():
@@ -41,6 +63,7 @@ def load_configured_model():
         raise RuntimeError("Model loading is available only when AI_MODE=model")
     if not os.path.exists(MODEL_PATH):
         raise RuntimeError(f"Configured EfficientNet-B0 model file was not found: {MODEL_PATH}")
+    validate_configured_class_names()
     try:
         from tensorflow.keras.models import load_model
     except ImportError as exc:

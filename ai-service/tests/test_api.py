@@ -39,7 +39,12 @@ def test_health_describes_one_four_class_model_with_automatic_area_analysis():
     payload = client.get("/health").json()
     assert payload["status"] == "ok"
     assert payload["architecture"] == "EfficientNet-B0"
-    assert len(payload["supported_classes"]) == 4
+    assert payload["supported_classes"] == [
+        "banana_bunchy_top_disease",
+        "black_sigatoka",
+        "fusarium_wilt",
+        "healthy_banana",
+    ]
     assert payload["image_area_analysis"] == "automatic"
 
 

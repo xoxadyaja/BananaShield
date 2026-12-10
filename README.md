@@ -29,12 +29,14 @@ See [documentation/CONCEPTUAL_FRAMEWORK.md](documentation/CONCEPTUAL_FRAMEWORK.m
 
 `AI_MODE=mock` is the safe default. It exercises the complete workflow while clearly labeling outputs as mock. It does not claim learned classification or validated accuracy.
 
-`AI_MODE=model` loads one Keras-compatible model from `MODEL_PATH`. The model must output exactly four probabilities in this order:
+`AI_MODE=model` loads one Keras-compatible model from `MODEL_PATH`. The current BananaShield v2 model must output exactly four probabilities in this order:
 
-1. `healthy_banana`
+1. `banana_bunchy_top_disease` (artifact label: `BBTD`)
 2. `black_sigatoka`
 3. `fusarium_wilt`
-4. `banana_bunchy_top_disease`
+4. `healthy_banana`
+
+The deployment configuration uses `model_files/bananashield_v2_efficientnet_b0_20261129.keras`. Its held-out 400-image test result is 97.5% accuracy and 97.49% macro F1. The configured 75% confidence threshold is preserved; it should be recalibrated against representative field data before operational use.
 
 Do not activate model mode until the file is trained, independently evaluated, documented, and registered in the System Administrator workspace with a validated confidence threshold.
 
