@@ -9,7 +9,15 @@
     <link rel="icon" href="{{ asset('images/bananashield-logo.svg') }}?v={{ filemtime(public_path('images/bananashield-logo.svg')) }}" type="image/svg+xml">
     <link rel="stylesheet" href="{{ asset('css/bananashield.css') }}?v={{ filemtime(public_path('css/bananashield.css')) }}">
 </head>
-<body class="{{ request()->routeIs('login') ? 'auth-route' : 'app-route' }} {{ request()->routeIs('dashboard') ? 'dashboard-route' : '' }}">
+<body class="{{ request()->routeIs('login') ? 'auth-route' : 'app-route' }} {{ request()->routeIs('dashboard') ? 'dashboard-route' : '' }} {{ auth()->check() ? 'role-'.auth()->user()->role : '' }}">
+<!--
+THESIS: BananaShield is a calm field-operations console: evidence is easy to scan, actions are unmistakable, and uncertainty remains visible.
+OWN-WORLD: Deep leaf-green navigation, warm field-paper surfaces, muted soil details, disciplined 12px corners, and high-legibility operational type.
+STORY: Personnel capture evidence, owners review the durable case record, and administrators maintain the system without confusing a screen with a diagnosis.
+FIRST VIEWPORT: A stable header and role-aware navigation frame a clear page title, essential task context, and one primary action at the reading edge.
+FORM: Restrained agricultural operations system; seed ac093719.
+FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance.
+-->
 <a class="skip-link" href="#main-content">Skip to main content</a>
 <div class="shell">
     <header class="app-header">

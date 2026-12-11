@@ -217,6 +217,50 @@ def test_detect_part_retries_a_transient_gemini_503(monkeypatch):
     assert outcomes == []
 
 
+def test_detect_part_uses_generate_content_and_parses_its_candidate(monkeypatch):
+    monkeypatch.setenv("PART_DETECTION_MODE", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-flash-lite-latest")
+    monkeypatch.delenv("GEMINI_TRANSPORT", raising=False)
+    monkeypatch.setenv("GEMINI_API_URL", "https://generativelanguage.googleapis.com/v1beta/interactions")
+    request = httpx.Request("POST", "https://example.test")
+    seen = {}
+
+    class RecordingAsyncClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+        async def post(self, url, **kwargs):
+            seen["url"] = url
+            seen["payload"] = kwargs["json"]
+            return httpx.Response(
+                200,
+                request=request,
+                json={"candidates": [{"content": {"parts": [{"text": json.dumps({
+                    "is_banana_image": True,
+                    "part": "Leaf",
+                    "usable": True,
+                    "message": "The primary banana plant view is Leaf.",
+                })}]}}]},
+            )
+
+    monkeypatch.setattr(
+        "app.services.gemini_service.httpx.AsyncClient",
+        lambda **_kwargs: RecordingAsyncClient(),
+    )
+
+    from app.services.gemini_service import detect_part
+
+    result = asyncio.run(detect_part(b"image", "image/jpeg"))
+
+    assert result.part == "Leaf"
+    assert ":generateContent" in seen["url"]
+    assert seen["payload"]["contents"][0]["parts"][1]["inline_data"]["mime_type"] == "image/jpeg"
+
+
 @pytest.mark.parametrize("status_code", [401, 500])
 def test_detect_part_converts_gemini_http_errors_to_stable_failure(monkeypatch, status_code):
     monkeypatch.setenv("PART_DETECTION_MODE", "gemini")

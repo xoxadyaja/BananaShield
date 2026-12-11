@@ -2,7 +2,7 @@
 @section('title', 'Dashboard - BananaShield')
 @section('content')
 <div class="hero-bar dashboard-hero">
-    <div><p class="eyebrow">{{ ucwords(str_replace('_', ' ', $user->role)) }} workspace</p><h1 class="page-title">Good day, {{ explode(' ', trim($user->name))[0] }}.</h1><p class="page-copy">{{ $user->role === 'farm_owner' ? 'Review submitted farm cases, follow-up records, advisories, and operational summaries.' : ($user->role === 'monitoring_personnel' ? 'Capture plant images, submit farm cases, and record follow-up observations.' : 'Maintain BananaShield users, supported content, model settings, and activity records.') }}</p></div>
+    <div><h1 class="page-title">Good day, {{ explode(' ', trim($user->name))[0] }}.</h1><p class="page-copy">{{ $user->role === 'farm_owner' ? 'Review submitted farm cases, follow-up records, advisories, and operational summaries.' : ($user->role === 'monitoring_personnel' ? 'Capture plant images, submit farm cases, and record follow-up observations.' : 'Maintain BananaShield users, supported content, model settings, and activity records.') }}</p></div>
     @if($user->role === 'monitoring_personnel')<a class="btn btn-primary" href="{{ route('screenings.create') }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14"/></svg>Start new screening</a>@elseif($user->role === 'farm_owner')<a class="btn btn-primary" href="{{ route('monitoring') }}">Review farm cases</a>@else<a class="btn btn-primary" href="{{ route('admin.index') }}">Open administration</a>@endif
 </div>
 
@@ -24,9 +24,9 @@
 </section>
 
 @if($user->role === 'farm_owner')
-<section class="card farm-profile-strip">
+    <section class="card farm-profile-strip">
     <span class="stat-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6"/></svg></span>
-    <div><p class="eyebrow">Latest farm</p><h2>{{ $farmProfile?->farm_name ?? 'Add your first farm' }}</h2><p>{{ $farmProfile ? collect([$farmProfile->municipality, $farmProfile->province])->filter()->implode(', ') : 'Create a farm record to keep its details organized.' }}</p></div>
+    <div><h2>{{ $farmProfile?->farm_name ?? 'Add your first farm' }}</h2><p>{{ $farmProfile ? collect([$farmProfile->municipality, $farmProfile->province])->filter()->implode(', ') : 'Create a farm record to keep its details organized.' }}</p></div>
     <a class="btn btn-secondary" href="{{ route('farm-settings.index') }}">Manage farms</a>
 </section>
 @endif

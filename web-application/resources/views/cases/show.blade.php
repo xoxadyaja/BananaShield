@@ -12,7 +12,7 @@
 
 <div class="hero-bar">
     <div>
-        <p class="eyebrow">Farm case history</p>
+        <p class="page-context">Farm case history</p>
         <h1 class="page-title">{{ $case->case_number }}</h1>
         <p class="page-copy">Reported by {{ $case->submitter?->name ?? 'Unknown contributor' }}@if($case->submitter?->isArchived()) <span class="field-help">(Archived)</span>@endif @if($isSubmitter) <span class="field-help">(You)</span>@endif on {{ $case->created_at?->format('F j, Y g:i A') ?? $case->observed_at->format('F j, Y') }}.</p>
         @if(auth()->user()->role === 'monitoring_personnel' && ! $isSubmitter && $case->status !== 'closed')

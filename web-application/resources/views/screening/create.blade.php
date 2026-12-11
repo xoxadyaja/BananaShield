@@ -20,7 +20,7 @@
         </div>
 
         <section class="part-detection" id="part-detection" role="status" aria-live="polite" aria-atomic="true" tabindex="-1" hidden>
-            <span class="part-detection-mark" aria-hidden="true"><svg class="icon detection-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 20c8 0 15-5 16-16-8 1-15 8-16 16Z"/></svg><span class="detection-spinner"></span></span>
+            <span class="part-detection-mark" aria-hidden="true"><span class="detection-scan detection-scan-outer"></span><span class="detection-scan detection-scan-inner"></span><svg class="icon detection-icon" id="detection-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20c8 0 15-5 16-16-8 1-15 8-16 16Z"/></svg><span class="detection-spark detection-spark-one"></span><span class="detection-spark detection-spark-two"></span></span>
             <div class="part-detection-copy"><span class="part-detection-label" id="part-detection-label">Banana plant validation</span><h3 id="part-detection-title">Analyzing image...</h3><p id="part-detection-message">Gemini is checking whether the image shows a banana plant and identifying the primary plant view.</p><strong id="detected-part" hidden></strong><div class="part-detection-actions" id="part-detection-actions" hidden><button class="btn btn-secondary" type="button" data-image-picker="camera">Capture another image</button><button class="btn btn-secondary" type="button" data-image-picker="upload">Choose another image</button></div></div>
         </section>
 
@@ -46,7 +46,22 @@
 </div>
 </form>
 
-<div class="processing-overlay" id="processing-overlay" aria-hidden="true" role="status" aria-live="polite"><div class="processing-card"><div class="processing-mark"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 20c8 0 15-5 16-16-8 1-15 8-16 16Z"/></svg><span class="processing-ring"></span></div><h2>Generating the preliminary result</h2><p class="processing-copy">The Gemini-detected plant view has been accepted. BananaShield is now sending the same image to the separate EfficientNet-B0 disease classifier.</p><div class="processing-progress"><span></span></div><ol class="processing-steps"><li class="active">Confirming the detected plant view</li><li>Preparing the accepted image</li><li>Running EfficientNet-B0 disease classification</li><li>Saving the farm case and advisory</li></ol><p class="processing-note">Keep this page open. Failed requests do not create a completed prediction record.</p></div></div>
+<div class="processing-overlay" id="processing-overlay" aria-hidden="true" role="status" aria-live="polite">
+    <div class="processing-card">
+        <div class="processing-visual" aria-hidden="true">
+            <span class="processing-orbit processing-orbit-outer"></span>
+            <span class="processing-orbit processing-orbit-inner"></span>
+            <div class="processing-mark"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 18.8C9.5 18.5 15.3 14.9 17.9 5.2 10.4 5.6 5.7 11 4.5 18.8Z"/><path d="M4.5 18.8 13.2 10"/></svg></div>
+            <span class="processing-spark processing-spark-one"></span>
+            <span class="processing-spark processing-spark-two"></span>
+        </div>
+        <h2>Creating your preliminary result</h2>
+        <p class="processing-copy">Your detected plant view is ready. BananaShield is preparing the image for the separate EfficientNet-B0 screening step.</p>
+        <div class="processing-progress" aria-label="Screening in progress"><span></span></div>
+        <ol class="processing-steps"><li class="active">Confirming the detected plant view</li><li>Preparing the accepted image</li><li>Running EfficientNet-B0 disease classification</li><li>Saving the farm case and advisory</li></ol>
+        <p class="processing-note">Keep this page open. Failed requests do not create a completed prediction record.</p>
+    </div>
+</div>
 @endsection
 @push('scripts')<script>
 const input=document.getElementById('image-input');
@@ -61,6 +76,7 @@ const detectionTitle=document.getElementById('part-detection-title');
 const detectionMessage=document.getElementById('part-detection-message');
 const detectionLabel=document.getElementById('part-detection-label');
 const detectedPart=document.getElementById('detected-part');
+const detectionIcon=document.getElementById('detection-icon');
 const detectionActions=document.getElementById('part-detection-actions');
 const detectionReceipt=document.getElementById('part-detection-receipt');
 const continueButton=document.getElementById('continue-to-context');
@@ -77,6 +93,14 @@ const lines=[...document.querySelectorAll('.step-line')];
 let detectionRequest;
 let previewUrl;
 let processingTimers=[];
+
+const defaultDetectionIcon='<path d="M4 20c8 0 15-5 16-16-8 1-15 8-16 16Z"/>';
+const plantViewIcons={
+    'Leaf':'<path d="M5 16c3.7 0 7.3-2.5 8.2-7.8C8 8.7 5.4 12.3 5 16Z"/><path d="M5 16l5.4-5.4"/><circle cx="16.5" cy="16.5" r="3.5"/><path d="m19 19 2 2"/>',
+    'Crown / Upper Leaves':'<path d="M12 20v-5"/><path d="M12 15C7.4 15 5.8 11.7 5.8 7.4 9.5 7.4 11.6 10.2 12 15Z"/><path d="M12 15c.4-4.8 2.5-7.6 6.2-7.6 0 4.3-1.6 7.6-6.2 7.6Z"/><path d="M12 15c-2.5-3.8-1.2-7.9 0-10.6 1.2 2.7 2.5 6.8 0 10.6Z"/><path d="M8 20h8"/>',
+    'Pseudostem':'<path d="M9 20h6"/><path d="M10 20 9.2 7.2h5.6L14 20"/><path d="M9.4 11h5.2"/><path d="M9.2 7.2C10.2 5.1 11.1 4 12 4s1.8 1.1 2.8 3.2"/>',
+    'Whole Plant':'<path d="M12 20V11"/><path d="M12 11C7.3 11 5.6 7.7 5.6 4.4 9.5 4.4 11.8 7.1 12 11Z"/><path d="M12 11c.2-3.9 2.5-6.6 6.4-6.6 0 3.3-1.7 6.6-6.4 6.6Z"/><path d="M12 13C8.5 13 6.8 10.8 6.8 8.3"/><path d="M12 13c3.5 0 5.2-2.2 5.2-4.7"/><path d="M8 20h8"/>'
+};
 
 function setProcessingStep(number){
     processingSteps.forEach((step,index)=>{
@@ -98,6 +122,10 @@ function startProcessingSteps(){
     });
 }
 
+function setDetectionIcon(part=''){
+    detectionIcon.innerHTML=plantViewIcons[part]||defaultDetectionIcon;
+}
+
 function setDetectionState(state,{title,message,part='',label='Banana plant validation',receipt=''}={}){
     detection.hidden=false;
     detection.dataset.state=state;
@@ -106,6 +134,7 @@ function setDetectionState(state,{title,message,part='',label='Banana plant vali
     detectionLabel.textContent=label;
     detectedPart.textContent=part;
     detectedPart.hidden=!part;
+    setDetectionIcon(state==='valid'?part:'');
     detectionActions.hidden=state==='analyzing';
     detectionReceipt.value=receipt;
     continueButton.disabled=state!=='valid';

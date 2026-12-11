@@ -4,6 +4,7 @@ import json
 import os
 import random
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 from pydantic import ValidationError
@@ -112,7 +113,79 @@ def _extract_output_text(payload: dict[str, Any]) -> str:
         for block in step.get("content", []):
             if block.get("type") == "text" and isinstance(block.get("text"), str):
                 return block["text"]
+
+    # The stable GenerateContent endpoint returns the model output in a
+    # candidate/content/parts envelope rather than an Interaction timeline.
+    # Keep this parser deliberately narrow: only a text part is accepted and
+    # the JSON below is still validated by _normalize_payload.
+    for candidate in payload.get("candidates", []):
+        if not isinstance(candidate, dict):
+            continue
+        content = candidate.get("content")
+        if not isinstance(content, dict):
+            continue
+        for part in content.get("parts", []):
+            if isinstance(part, dict) and isinstance(part.get("text"), str) and part["text"].strip():
+                return part["text"]
     raise GeminiServiceError("Gemini returned no structured output.")
+
+
+def _request_configuration(image_bytes: bytes, mime_type: str) -> tuple[str, dict[str, Any], dict[str, str]]:
+    """Build a Gemini request using the resilient, stable GenerateContent API.
+
+    The Interactions API intermittently returned provider 503 responses for the
+    configured Flash Lite model. GenerateContent supports the same structured
+    JSON contract and has proven compatible with the deployed API key/model.
+    An explicit ``GEMINI_TRANSPORT=interactions`` remains available for a
+    deliberately configured migration, but new deployments use GenerateContent.
+    """
+    model = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+    image_data = base64.b64encode(image_bytes).decode("ascii")
+    transport = os.getenv("GEMINI_TRANSPORT", "generate_content").strip().lower()
+    headers = {
+        "x-goog-api-key": os.getenv("GEMINI_API_KEY", "").strip(),
+        "Content-Type": "application/json",
+    }
+
+    if transport == "interactions":
+        endpoint = os.getenv(
+            "GEMINI_API_URL",
+            "https://generativelanguage.googleapis.com/v1beta/interactions",
+        )
+        headers["Api-Revision"] = os.getenv("GEMINI_API_REVISION", "2026-05-20")
+        return endpoint, {
+            "model": model,
+            "store": False,
+            "input": [
+                {"type": "text", "text": SYSTEM_INSTRUCTION},
+                {"type": "image", "data": image_data, "mime_type": mime_type},
+            ],
+            "response_format": {
+                "type": "text",
+                "mime_type": "application/json",
+                "schema": GeminiPartDetection.model_json_schema(),
+            },
+        }, headers
+
+    configured_endpoint = os.getenv("GEMINI_API_URL", "").strip()
+    endpoint = (
+        configured_endpoint
+        if ":generateContent" in configured_endpoint
+        else f"https://generativelanguage.googleapis.com/v1beta/models/{quote(model, safe='')}:generateContent"
+    )
+    return endpoint, {
+        "contents": [{
+            "role": "user",
+            "parts": [
+                {"text": SYSTEM_INSTRUCTION},
+                {"inline_data": {"mime_type": mime_type, "data": image_data}},
+            ],
+        }],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "responseJsonSchema": GeminiPartDetection.model_json_schema(),
+        },
+    }, headers
 
 
 async def detect_part(image_bytes: bytes, mime_type: str) -> PartDetectionResult:
@@ -123,33 +196,7 @@ async def detect_part(image_bytes: bytes, mime_type: str) -> PartDetectionResult
     if not api_key:
         raise GeminiServiceError("Gemini part detection is not configured.")
 
-    model = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
-    endpoint = os.getenv(
-        "GEMINI_API_URL",
-        "https://generativelanguage.googleapis.com/v1beta/interactions",
-    )
-    request_payload = {
-        "model": model,
-        "store": False,
-        "input": [
-            {"type": "text", "text": SYSTEM_INSTRUCTION},
-            {
-                "type": "image",
-                "data": base64.b64encode(image_bytes).decode("ascii"),
-                "mime_type": mime_type,
-            },
-        ],
-        "response_format": {
-            "type": "text",
-            "mime_type": "application/json",
-            "schema": GeminiPartDetection.model_json_schema(),
-        },
-    }
-    headers = {
-        "x-goog-api-key": api_key,
-        "Content-Type": "application/json",
-        "Api-Revision": os.getenv("GEMINI_API_REVISION", "2026-05-20"),
-    }
+    endpoint, request_payload, headers = _request_configuration(image_bytes, mime_type)
     timeout = float(os.getenv("GEMINI_TIMEOUT_SECONDS", "15"))
 
     # Gemini can intermittently return 503 while the service is under load. Retry

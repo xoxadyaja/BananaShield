@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-11T00:00:00+08:00",
+  "title": "Design System: BananaShield",
+  "extensions": {
+    "colorMeta": {
+      "forest-deep": { "role": "primary", "displayName": "Canopy Green", "canonical": "#14372a", "tonalRamp": ["#102a20", "#14372a", "#1d513a", "#1d6644", "#4a8362", "#8fb499", "#d8e8d9", "#f3f6ef"] },
+      "field-gold": { "role": "secondary", "displayName": "Field Gold", "canonical": "#e5b74d", "tonalRamp": ["#513a08", "#7c5910", "#986415", "#bf8c27", "#e5b74d", "#f1cf78", "#f8e6b8", "#fff8e9"] },
+      "field-paper": { "role": "neutral", "displayName": "Field Paper", "canonical": "#fffefa", "tonalRamp": ["#273d31", "#587064", "#83968a", "#b9c9bc", "#d8e0d5", "#edf1e9", "#f3f6ef", "#fffefa"] }
+    },
+    "typographyMeta": { "display": { "displayName": "Aptos Display", "purpose": "Page titles, pivotal record headings, and feature headings." }, "body": { "displayName": "Aptos", "purpose": "Instructions, records, and form content." } },
+    "shadows": [
+      { "name": "resting-surface", "value": "0 1px 2px rgba(16,42,32,.035)", "purpose": "Quiet lift for stable panels." },
+      { "name": "interactive-lift", "value": "0 12px 28px rgba(16,42,32,.07)", "purpose": "Hover response for openable report rows." }
+    ],
+    "motion": [
+      { "name": "field-ease-out", "value": "cubic-bezier(.16, 1, .3, 1)", "purpose": "Short button, row, and content-entry motion; honor reduced-motion preferences." }
+    ],
+    "breakpoints": [ { "name": "tablet", "value": "900px" }, { "name": "phone", "value": "640px" } ]
+  },
+  "components": [
+    { "name": "Primary Button", "kind": "button", "refersTo": "button-primary", "description": "The single primary action for a task or page.", "html": "<button class=\"ds-btn-primary\">Save follow-up</button>", "css": ".ds-btn-primary{min-height:44px;border:0;border-radius:10px;padding:10px 17px;background:#1d6644;color:#fff;font:760 14px Aptos,Segoe UI,sans-serif;cursor:pointer;transition:transform .18s cubic-bezier(.16,1,.3,1),background-color .18s ease,box-shadow .18s ease;box-shadow:0 5px 12px rgba(23,91,58,.16)}.ds-btn-primary:hover{transform:translateY(-2px);background:#155438;box-shadow:0 8px 18px rgba(23,91,58,.2)}.ds-btn-primary:focus-visible{outline:3px solid rgba(229,171,61,.72);outline-offset:3px}.ds-btn-primary:active{transform:translateY(0)}" },
+    { "name": "Secondary Button", "kind": "button", "refersTo": "button-secondary", "description": "A return, cancel, or supporting action.", "html": "<button class=\"ds-btn-secondary\">Back to reports</button>", "css": ".ds-btn-secondary{min-height:44px;border:1px solid #b9c9bc;border-radius:10px;padding:10px 17px;background:#fffefa;color:#234b37;font:760 14px Aptos,Segoe UI,sans-serif;cursor:pointer;transition:transform .18s cubic-bezier(.16,1,.3,1),background-color .18s ease,border-color .18s ease}.ds-btn-secondary:hover{transform:translateY(-2px);border-color:#71907b;background:#f5f8f3}.ds-btn-secondary:focus-visible{outline:3px solid rgba(229,171,61,.72);outline-offset:3px}" },
+    { "name": "Text Field", "kind": "input", "refersTo": "input-default", "description": "A clear, labeled data-entry control for durable farm records.", "html": "<label class=\"ds-field\">Farm section<input class=\"ds-input\" placeholder=\"e.g. Block A\"></label>", "css": ".ds-field{display:grid;gap:8px;color:#244a37;font:700 13px Aptos,Segoe UI,sans-serif}.ds-input{min-height:48px;border:1px solid #b9c9bc;border-radius:10px;padding:12px 14px;background:#fffefa;color:#102a20;font:400 16px Aptos,Segoe UI,sans-serif;outline:0}.ds-input:hover{border-color:#91a895}.ds-input:focus{border-color:#28714b;box-shadow:0 0 0 3px rgba(40,113,75,.16)}.ds-input::placeholder{color:#587064}" },
+    { "name": "Record Card", "kind": "card", "refersTo": "card-default", "description": "A stable home for a record or coherent task, not a nested layout primitive.", "html": "<article class=\"ds-card\"><strong>Recorded screening</strong><p>Preserve the original result and its context.</p></article>", "css": ".ds-card{border:1px solid #d8e0d5;border-radius:14px;padding:24px;background:#fff;color:#102a20;box-shadow:0 1px 2px rgba(16,42,32,.035);font:400 16px/1.55 Aptos,Segoe UI,sans-serif}.ds-card strong{display:block;font-size:17px}.ds-card p{margin:8px 0 0;color:#587064}" },
+    { "name": "Case Status", "kind": "chip", "refersTo": "status", "description": "A concise semantic status that remains clear as text.", "html": "<span class=\"ds-status\">Case open</span>", "css": ".ds-status{display:inline-flex;align-items:center;border:1px solid #986415;border-radius:999px;padding:5px 9px;background:#fff8e9;color:#79500f;font:800 11px Aptos,Segoe UI,sans-serif;letter-spacing:.04em;text-transform:uppercase}" }
+  ],
+  "narrative": {
+    "northStar": "The Field Operations Ledger",
+    "overview": "BananaShield is a calm, durable workspace for evidence capture, review, and administrative stewardship. It favors legibility, accountable action, and visible uncertainty over decorative dashboard treatment.",
+    "keyCharacteristics": ["Evidence-first hierarchy", "High-contrast field-ready surfaces", "Role-aware navigation", "Semantic status communication"],
+    "rules": [
+      { "name": "The Evidence-First Rule", "body": "Green identifies the route to action; yellow signals a decision point; neither replaces a written status, icon, or recovery instruction.", "section": "colors" },
+      { "name": "The Quiet-At-Rest Rule", "body": "A surface should earn elevation through interaction or hierarchy; shadow is never decoration.", "section": "elevation" }
+    ],
+    "dos": ["Do give each page one obvious action that matches the user's current role.", "Do preserve preliminary-screening and uncertainty language.", "Do keep touch targets at least 44px tall."],
+    "donts": ["Don't fabricate KPI values or epidemiological claims.", "Don't use color alone for status.", "Don't stack cards as generic layout scaffolding."]
+  }
+}

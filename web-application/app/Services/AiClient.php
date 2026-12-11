@@ -10,7 +10,12 @@ class AiClient
     public function detectPart(UploadedFile $image): array
     {
         return $this->request()
-            ->attach('file', file_get_contents($image->getRealPath()), $this->safeFilename($image))
+            ->attach(
+                'file',
+                file_get_contents($image->getRealPath()),
+                $this->safeFilename($image),
+                $this->contentHeaders($image),
+            )
             ->post(config('services.bananashield.url').'/detect-part')
             ->throw()
             ->json();
@@ -19,7 +24,12 @@ class AiClient
     public function predict(UploadedFile $image, array $data): array
     {
         return $this->request()
-            ->attach('image', file_get_contents($image->getRealPath()), $this->safeFilename($image))
+            ->attach(
+                'image',
+                file_get_contents($image->getRealPath()),
+                $this->safeFilename($image),
+                $this->contentHeaders($image),
+            )
             ->post(config('services.bananashield.url').'/api/v1/predict', [
                 'analysis_mode' => 'automatic',
             ])->throw()->json();
@@ -43,5 +53,12 @@ class AiClient
         };
 
         return 'bananashield-upload.'.$extension;
+    }
+
+    private function contentHeaders(UploadedFile $image): array
+    {
+        return [
+            'Content-Type' => $image->getMimeType() ?: 'application/octet-stream',
+        ];
     }
 }
