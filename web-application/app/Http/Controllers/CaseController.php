@@ -28,7 +28,9 @@ class CaseController extends Controller
             'report_scope' => ['nullable', Rule::in(['all', 'mine'])],
         ]);
 
-        $selectedFarm = $filters['farm'] ?? '';
+        $selectedFarm = $request->query->has('farm')
+            ? ($filters['farm'] ?? '')
+            : (string) ($request->user()->default_farm_profile_id ?? '');
         $selectedOutcome = $filters['outcome'] ?? '';
         $search = trim($filters['q'] ?? '');
         $selectedBlock = trim($filters['block'] ?? '');

@@ -11,6 +11,14 @@ use App\Http\Controllers\CaseController;
 use App\Http\Controllers\FollowUpController;
 use App\Http\Controllers\FarmSettingsController;
 use App\Http\Controllers\MonitoringAccountController;
+use App\Http\Controllers\SettingsController;
+
+Route::post('/locale', [SettingsController::class, 'locale'])->middleware('throttle:30,1')->name('locale.update');
+Route::middleware('auth')->group(function () {
+    Route::get('/settings', [SettingsController::class, 'edit'])->name('settings.edit');
+    Route::patch('/settings', [SettingsController::class, 'update'])->name('settings.update');
+    Route::put('/settings/password', [SettingsController::class, 'password'])->middleware('throttle:5,1')->name('settings.password');
+});
 
 Route::get('/', fn()=>auth()->check() ? redirect()->route('dashboard') : redirect()->route('login'));
 Route::middleware('guest')->group(function () {

@@ -21,8 +21,10 @@ class AnalyticsController extends Controller
                 ['__unassigned'], $farms->modelKeys()
             ))],
         ]);
-        $selectedFarm = $filters['farm'] ?? '';
-        $reportParams = $selectedFarm !== '' ? ['farm' => $selectedFarm] : [];
+        $selectedFarm = $request->query->has('farm')
+            ? ($filters['farm'] ?? '')
+            : (string) ($request->user()->default_farm_profile_id ?? '');
+        $reportParams = ['farm' => $selectedFarm];
 
         // Use only the latest prediction for each saved screening.
         $latestPredictions = Prediction::query()

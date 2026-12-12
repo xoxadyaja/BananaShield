@@ -83,6 +83,17 @@ class CopyMysqlToPgsql extends Command
                         $counts[$table] = $dryRun
                             ? $source->table($table)->count()
                             : $this->copyTable($source, $target, $schema, $table, $booleans);
+                        if (! $dryRun && $table === 'farm_profiles') {
+                            // Users and farms reference each other. Restore preferences once both exist.
+                            $this->operation = 'restoring default farm preferences';
+                            $source->table('users')->whereNotNull('default_farm_profile_id')
+                                ->chunkById(500, function ($users) use ($target, $schema) {
+                                    foreach ($users as $user) {
+                                        $target->table("{$schema}.users")->where('id', $user->id)
+                                            ->update(['default_farm_profile_id' => $user->default_farm_profile_id]);
+                                    }
+                                });
+                        }
                     }
 
                     return [$counts, $plan];
@@ -168,9 +179,12 @@ class CopyMysqlToPgsql extends Command
         $count = 0;
         $destination = $target->table("{$schema}.{$table}");
 
-        $source->table($table)->chunkById(500, function ($rows) use ($destination, $booleans, &$count) {
-            $batch = $rows->map(function (object $row) use ($booleans) {
+        $source->table($table)->chunkById(500, function ($rows) use ($destination, $table, $booleans, &$count) {
+            $batch = $rows->map(function (object $row) use ($table, $booleans) {
                 $values = (array) $row;
+                if ($table === 'users') {
+                    $values['default_farm_profile_id'] = null;
+                }
                 foreach ($booleans as $column) {
                     if ($values[$column] !== null) {
                         $values[$column] = (bool) $values[$column];
