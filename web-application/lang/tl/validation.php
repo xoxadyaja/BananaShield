@@ -21,6 +21,7 @@ return [
     ],
     'attributes' => [
         'name' => 'pangalan',
+        'contact_no' => 'numero ng telepono',
         'preferred_language' => 'wika',
         'text_size' => 'laki ng teksto',
         'default_farm_profile_id' => 'default na bukid',

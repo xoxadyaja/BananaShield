@@ -14,7 +14,12 @@
         html.text-size-large .input, html.text-size-large .btn,
         html.text-size-large .data-table, html.text-size-large .field-label,
         html.text-size-large .sidebar-nav a { font-size: 1rem; }
+        a.avatar { display: grid; text-decoration: none; }
+        a.sidebar-user { color: inherit; text-decoration: none; border-radius: var(--radius-md); }
+        a.sidebar-user:hover { background-color: rgba(47, 118, 80, .08); }
+        a.avatar:hover { box-shadow: 0 0 0 2px rgba(244, 201, 101, .4); }
     </style>
+    @stack('styles')
 </head>
 <body class="{{ request()->routeIs('login') ? 'auth-route' : 'app-route' }} {{ request()->routeIs('dashboard') ? 'dashboard-route' : '' }} {{ auth()->check() ? 'role-'.auth()->user()->role : '' }}">
 <!--
@@ -35,10 +40,10 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
             </a>
             <div class="nav-actions">
                 @auth
-                    <a class="nav-link" href="{{ route('settings.edit') }}">{{ __('Settings') }}</a>
-                    <span class="avatar" title="{{ auth()->user()->name }}">{{ strtoupper(substr(auth()->user()->name, 0, 2)) }}</span>
-                    <form method="POST" action="{{ route('logout') }}">@csrf<button class="nav-link" type="submit" aria-label="Sign out"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M10 17l5-5-5-5M15 12H3M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></svg></button></form>
+                    <a class="avatar" href="{{ route('settings.edit', ['tab' => 'profile']) }}" title="{{ __('My Profile') }}" aria-label="{{ __('My Profile') }}">{{ str(auth()->user()->name)->substr(0, 2)->upper() }}</a>
+                    <form method="POST" action="{{ route('logout') }}">@csrf<button class="nav-link" type="submit" aria-label="{{ __('Log Out') }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M10 17l5-5-5-5M15 12H3M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></svg></button></form>
                 @endauth
+                @yield('header-actions')
             </div>
         </nav>
     </header>
@@ -52,7 +57,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
                 $operational = auth()->user()->isOperational();
             @endphp
             <aside class="sidebar" aria-label="Workspace navigation">
-                <div class="sidebar-user"><span class="sidebar-avatar">{{ strtoupper(substr(auth()->user()->name, 0, 2)) }}</span><div><strong>{{ auth()->user()->name }}</strong><small>{{ ucwords(str_replace('_',' ',auth()->user()->role)) }}</small></div></div>
+                <a class="sidebar-user" href="{{ route('settings.edit', ['tab' => 'profile']) }}"><span class="sidebar-avatar" aria-hidden="true">{{ str(auth()->user()->name)->substr(0, 2)->upper() }}</span><div><strong>{{ auth()->user()->name }}</strong><small>{{ __(auth()->user()->role) }}</small></div></a>
                 <p class="sidebar-label">{{ __("Workspace") }}</p>
                 <nav class="sidebar-nav">
                     <a class="{{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 11 12 4l9 7v9H3z"/><path d="M9 20v-6h6v6"/></svg><span>{{ __("Dashboard") }}</span></a>
@@ -65,13 +70,22 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
                         <a class="{{ request()->routeIs('farm-settings.*') ? 'active' : '' }}" href="{{ route('farm-settings.index') }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 7h16M7 3v8M4 17h16M16 13v8"/></svg><span>{{ __("Manage Farms") }}</span></a>
                         <a class="{{ request()->routeIs('accounts.*') ? 'active' : '' }}" href="{{ route('accounts.index') }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-4 2-7 6-7s6 3 6 7M18 8v6M15 11h6"/></svg><span>{{ __("Manage Accounts") }}</span></a>
                     @endif
-                    @if(auth()->user()->role === 'system_administrator')
-                        <a class="{{ request()->routeIs('admin.*') ? 'active' : '' }}" href="{{ route('admin.index') }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3 4 7v5c0 5 3 8 8 10 5-2 8-5 8-10V7z"/><path d="M9 12h6M12 9v6"/></svg><span>{{ __("Administration") }}</span></a>
-                    @endif
-                    <a href="{{ route('settings.edit') }}" class="{{ request()->routeIs('settings.*') ? 'active' : '' }}"><span>{{ __('Settings') }}</span></a>
                 </nav>
                 <p class="sidebar-label">{{ __("Advisory support") }}</p>
                 <nav class="sidebar-nav"><a class="{{ request()->routeIs('advisories') ? 'active' : '' }}" href="{{ route('advisories') }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 4h11a3 3 0 0 1 3 3v13H7a2 2 0 0 1-2-2z"/><path d="M8 8h7M8 12h6"/></svg><span>{{ __("Advisory Library") }}</span></a></nav>
+                <p class="sidebar-label" id="account-navigation">{{ __('Account') }}</p>
+                <nav class="sidebar-nav" aria-labelledby="account-navigation">
+                    <a href="{{ route('settings.edit') }}" @class(['active' => request()->routeIs('settings.*')]) @if(request()->routeIs('settings.*')) aria-current="page" @endif>
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <path d="M10 3h4l.6 2.4 1.6.9 2.4-.7 2 3.4-1.7 1.7v2l1.7 1.7-2 3.4-2.4-.7-1.6.9-.6 2.4h-4L9.4 18l-1.6-.9-2.4.7-2-3.4 1.7-1.7v-2L3.4 9l2-3.4 2.4.7 1.6-.9L10 3z"/>
+                            <circle cx="12" cy="12" r="3"/>
+                        </svg>
+                        <span>{{ __('Settings') }}</span>
+                    </a>
+                    @if(auth()->user()->role === 'system_administrator')
+                        <a class="{{ request()->routeIs('admin.*') ? 'active' : '' }}" href="{{ route('admin.index') }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3 4 7v5c0 5 3 8 8 10 5-2 8-5 8-10V7z"/><path d="M9 12h6M12 9v6"/></svg><span>{{ __("Administration") }}</span></a>
+                    @endif
+                </nav>
                 <div class="sidebar-help"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg><div><strong>{{ __("Preliminary screening only") }}</strong><small>{{ __("Results do not replace agricultural assessment or laboratory confirmation.") }}</small></div></div>
             </aside>
         @endauth
