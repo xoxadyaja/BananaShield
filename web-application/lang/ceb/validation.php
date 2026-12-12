@@ -21,6 +21,7 @@ return [
     ],
     'attributes' => [
         'name' => 'ngalan',
+        'contact_no' => 'numero sa telepono',
         'preferred_language' => 'pinulongan',
         'text_size' => 'gidak-on sa teksto',
         'default_farm_profile_id' => 'default nga uma',

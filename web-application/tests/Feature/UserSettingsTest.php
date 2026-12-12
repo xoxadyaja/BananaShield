@@ -30,9 +30,30 @@ class UserSettingsTest extends TestCase
         foreach (['farm_owner', 'monitoring_personnel', 'system_administrator'] as $role) {
             $user = User::factory()->state(['status' => 'active', 'preferred_language' => 'en', 'text_size' => 'standard'])->create(['role' => $role]);
             $this->actingAs($user)->get('/settings')->assertOk()
-                ->assertSee('Language Preference')->assertSee('Account &amp; Security', false)
+                ->assertSee('Language Preference')->assertSee('Security & Session')
                 ->assertSee('href="'.route('settings.edit').'"', false);
         }
+    }
+
+    public function test_settings_tabs_and_sidebar_links_render_with_the_correct_active_state(): void
+    {
+        $user = User::factory()->create(['status' => 'active', 'role' => 'farm_owner']);
+        $base = route('settings.edit');
+        $profile = route('settings.edit', ['tab' => 'profile']);
+        $this->actingAs($user)->get('/settings')->assertOk()->assertViewHas('activeTab', 'profile')
+            ->assertSee('role="tablist"', false)
+            ->assertSee('href="'.$profile.'" title="My Profile" aria-label="My Profile"', false)
+            ->assertSee('class="sidebar-user" href="'.$profile.'"', false)
+            ->assertSeeInOrder(['Advisory support', 'id="account-navigation">Account', 'href="'.$base.'"', 'Preliminary screening only'], false)
+            ->assertDontSee('class="nav-link" href="'.$base.'"', false);
+
+        foreach (['profile', 'preferences', 'security'] as $tab) {
+            $response = $this->get('/settings?tab='.$tab)->assertOk()->assertViewHas('activeTab', $tab)
+                ->assertSee('aria-selected="true"', false);
+            $this->assertSame(3, substr_count($response->getContent(), 'role="tabpanel"'));
+            $this->assertSame(2, substr_count($response->getContent(), ' hidden'));
+        }
+        $this->get('/settings?tab[]=invalid')->assertOk()->assertViewHas('activeTab', 'profile');
     }
 
     public function test_language_changes_persist_and_render_on_subsequent_requests(): void
@@ -51,10 +72,11 @@ class UserSettingsTest extends TestCase
     public function test_invalid_preferences_and_nonexistent_farms_are_rejected(): void
     {
         $user = User::factory()->state(['status' => 'active', 'preferred_language' => 'en', 'text_size' => 'standard'])->create();
-        $this->actingAs($user)->patch('/settings', $this->preferences([
+        $this->actingAs($user)->from('/settings?tab=profile')->patch('/settings', $this->preferences([
             'preferred_language' => 'invalid', 'text_size' => 'huge',
             'default_farm_profile_id' => 999999,
         ]))->assertSessionHasErrors(['preferred_language', 'text_size', 'default_farm_profile_id']);
+        $this->get('/settings?tab=profile')->assertViewHas('activeTab', 'preferences');
         $this->assertSame('en', $user->fresh()->preferred_language);
         $this->assertSame('standard', $user->fresh()->text_size);
     }
@@ -112,6 +134,7 @@ class UserSettingsTest extends TestCase
             'current_password' => 'wrong', 'password' => 'NewSecurePass!456',
             'password_confirmation' => 'NewSecurePass!456',
         ])->assertSessionHasErrorsIn('password', ['current_password']);
+        $this->get('/settings?tab=profile')->assertViewHas('activeTab', 'security');
         $this->assertTrue(Hash::check('OriginalPass!123', $user->fresh()->password));
         $this->put('/settings/password', [
             'current_password' => 'OriginalPass!123', 'password' => 'weak', 'password_confirmation' => 'different',
@@ -119,7 +142,8 @@ class UserSettingsTest extends TestCase
         $this->put('/settings/password', [
             'current_password' => 'OriginalPass!123', 'password' => 'NewSecurePass!456',
             'password_confirmation' => 'NewSecurePass!456',
-        ])->assertRedirect('/settings')->assertSessionHas('success');
+        ])->assertRedirect('/settings')->assertSessionHas('success')->assertSessionHas('settings_tab', 'security');
+        $this->get('/settings')->assertViewHas('activeTab', 'security');
         $this->assertTrue(Hash::check('NewSecurePass!456', $user->fresh()->password));
         $this->assertAuthenticatedAs($user);
     }
