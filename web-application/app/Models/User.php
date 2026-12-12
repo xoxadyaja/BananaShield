@@ -26,6 +26,9 @@ class User extends Authenticatable
         'role',
         'status',
         'archived_at',
+        'preferred_language',
+        'default_farm_profile_id',
+        'text_size',
     ];
 
     /**
@@ -55,6 +58,11 @@ class User extends Authenticatable
     public function submittedCases()
     {
         return $this->hasMany(PlantCase::class, 'submitted_by');
+    }
+
+    public function defaultFarmProfile()
+    {
+        return $this->belongsTo(FarmProfile::class, 'default_farm_profile_id');
     }
 
     public function followUps()
