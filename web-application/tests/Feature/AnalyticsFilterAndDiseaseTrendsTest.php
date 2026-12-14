@@ -146,4 +146,96 @@ class AnalyticsFilterAndDiseaseTrendsTest extends TestCase
                 ->assertSee('lang="'.$locale.'" class="text-size-large"', false);
         }
     }
+
+    public function test_farm_reports_inherits_the_top_period_until_it_is_overridden(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 14)->setTime(12, 0));
+        $this->actingAs($this->user('farm_owner'));
+        $reporter = $this->user('monitoring_personnel');
+        $farm = FarmProfile::create(['farm_name' => 'Selected Farm']);
+        $other = FarmProfile::create(['farm_name' => 'Other Farm']);
+        $this->report($reporter, $farm, '2026-10-03 12:00:00', 'fusarium_wilt');
+        $this->report($reporter, $farm, '2026-12-14 12:00:00', 'healthy_banana');
+        $this->report($reporter, $farm, '2026-12-14 23:59:59', 'black_sigatoka', 'inconclusive');
+        $this->report($reporter, $other, '2026-12-14 12:00:00', 'black_sigatoka');
+        $page = ['farm' => $farm->id, 'period' => 'month', 'month' => '10', 'year' => '2026', 'day' => '2026-10-03'];
+        $default = $this->get(route('analytics', $page))->assertOk()
+            ->assertViewHas('farmReportsHasCustomPeriod', false)
+            ->assertViewHas('farmReportsPeriodLabel', 'October 2026')
+            ->assertDontSee('Match page');
+        $pageAnalytics = $default->viewData('analytics');
+        $this->assertSame(1, $pageAnalytics['farmRows']->sole()['disease']);
+        $this->get($pageAnalytics['farmRows']->sole()['href'])->assertOk()
+            ->assertViewHas('cases', fn ($cases) => $cases->total() === 1);
+        $this->get(route('analytics', $page + ['farm_reports_period' => '']))
+            ->assertOk()->assertViewHas('farmReportsHasCustomPeriod', false);
+        $this->get(route('analytics', $page + [
+            'farm_reports_period' => 'month', 'farm_reports_month' => 10, 'farm_reports_year' => 2026,
+        ]))->assertOk()->assertViewHas('farmReportsHasCustomPeriod', false)->assertDontSee('Match page');
+
+        foreach ([
+            ['all', [], [3, 1, 1, 1]],
+            ['today', [], [2, 1, 0, 1]],
+            ['day', ['farm_reports_day' => '2026-12-14'], [2, 1, 0, 1]],
+            ['month', ['farm_reports_month' => 12, 'farm_reports_year' => 2026], [2, 1, 0, 1]],
+            ['year', ['farm_reports_year' => 2026], [3, 1, 1, 1]],
+            ['last_3_months', [], [3, 1, 1, 1]],
+        ] as [$period, $input, $counts]) {
+            $response = $this->get(route('analytics', $page + ['farm_reports_period' => $period] + $input))
+                ->assertOk()->assertViewHas('farmReportsHasCustomPeriod', true)->assertSee('Match page');
+            $analytics = $response->viewData('analytics');
+            foreach (['summary', 'metrics', 'trend', 'classes', 'diseaseFrequency', 'blockAnalytics'] as $key) {
+                $this->assertEquals($pageAnalytics[$key], $analytics[$key], $key);
+            }
+            $row = $analytics['farmRows']->sole();
+            $this->assertSame($counts, [$row['total'], $row['healthy'], $row['disease'], $row['inconclusive']]);
+            parse_str(parse_url($row['href'], PHP_URL_QUERY), $linkQuery);
+            $this->assertSame($period, $linkQuery['period']);
+            $this->get($row['href'])->assertOk()->assertViewHas('cases', fn ($cases) => $cases->total() === $counts[0]);
+        }
+
+        $allFarms = $this->get('/analytics?farm=all&period=month&month=10&farm_reports_period=today')->assertOk()
+            ->viewData('analytics')['farmRows'];
+        $this->assertCount(2, $allFarms);
+        $this->assertSame(3, $allFarms->sum('total'));
+    }
+
+    public function test_farm_reports_form_keeps_page_filters_and_match_page_removes_only_card_filters(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 14)->setTime(12, 0));
+        $farm = FarmProfile::create(['farm_name' => 'Selected Farm']);
+        $page = ['farm' => (string) $farm->id, 'period' => 'day', 'day' => '2026-12-13', 'month' => '12', 'year' => '2026'];
+        $response = $this->actingAs($this->user('farm_owner'))->get(route('analytics', $page + [
+            'farm_reports_period' => 'today', 'farm_reports_day' => '2026-12-08', 'context' => 'preview',
+        ]))->assertOk()->assertSee('id="reports-by-farm"', false)
+            ->assertSee('action="'.route('analytics').'#reports-by-farm"', false);
+        foreach ($page as $key => $value) {
+            $response->assertSee('type="hidden" name="'.$key.'" value="'.$value.'"', false);
+        }
+        $matchUrl = $response->viewData('farmReportsMatchPageUrl');
+        $response->assertSee($matchUrl);
+        parse_str(parse_url($matchUrl, PHP_URL_QUERY), $query);
+        $this->assertSame($page + ['context' => 'preview'], $query);
+        $this->assertSame('reports-by-farm', parse_url($matchUrl, PHP_URL_FRAGMENT));
+        $this->get($matchUrl)->assertOk()->assertViewHas('farmReportsHasCustomPeriod', false);
+    }
+
+    public function test_farm_reports_invalid_params_and_translated_labels(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 14)->setTime(12, 0));
+        $this->actingAs($this->user('farm_owner'))->get('/analytics?period=today&farm_reports_period[]=invalid')->assertOk()
+            ->assertViewHas('farmReportsHasCustomPeriod', false);
+        $this->get('/analytics?farm_reports_period=day&farm_reports_day=2026-02-30')->assertOk()
+            ->assertViewHas('farmReportsFilter', fn ($filter) => $filter['day']->toDateString() === '2026-12-14');
+        $this->get('/analytics?farm_reports_period=month&farm_reports_month[]=12&farm_reports_year=bad')->assertOk()
+            ->assertViewHas('farmReportsFilter', fn ($filter) => $filter['month'] === 12 && $filter['year'] === 2026);
+        foreach ([
+            'en' => ['Showing:', 'Custom', 'Match page', 'Apply'],
+            'tl' => ['Ipinapakita:', 'Natatanging saklaw', 'Gamitin ang saklaw ng pahina', 'Ilapat'],
+            'ceb' => ['Gipakita:', 'Lahi nga sakop', 'Gamita ang sakop sa panid', 'Ipatuman'],
+        ] as $locale => $labels) {
+            $this->actingAs($this->user('farm_owner', ['preferred_language' => $locale, 'text_size' => 'large']))
+                ->get('/analytics?farm_reports_period=today')->assertOk()->assertSeeInOrder($labels);
+        }
+    }
 }

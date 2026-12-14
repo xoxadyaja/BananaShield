@@ -15,9 +15,17 @@
     .analytics-quick-periods { display: flex; flex-wrap: wrap; gap: 8px; }
     .analytics-panels .analytics-month { grid-template-columns: minmax(5.5rem, max-content) minmax(0, 1fr) auto; }
     .analytics-status-list > div { display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+    #reports-by-farm { scroll-margin-top: 6rem; }
+    .farm-reports-filter { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .4rem; margin-inline-start: auto; min-width: 0; }
+    .farm-reports-filter label { min-width: 0; max-width: 100%; }
+    .farm-reports-filter [hidden] { display: none; }
+    .farm-reports-filter .input, .farm-reports-filter .btn { min-height: 2.25rem; padding-block: .3rem; }
+    .farm-reports-filter .input { width: auto; max-width: 100%; }
+    .farm-reports-custom { display: inline-block; margin-inline: .3em; padding: .15em .5em; border-radius: 1em; background: var(--surface-soft); }
     @media (max-width: 560px) {
         .analytics-frequency-tiles { grid-template-columns: minmax(0, 1fr); }
         .analytics-date-filter .analytics-scope { flex-basis: 100%; text-align: start; }
+        .farm-reports-filter { justify-content: flex-start; margin-inline-start: 0; }
     }
 </style>
 @endpush
@@ -46,6 +54,9 @@
 </div>
 
 <form class="analytics-filter analytics-date-filter" method="GET" action="{{ route('analytics') }}">
+    @foreach($farmReportsOverrides as $name => $value)
+        <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+    @endforeach
     <label class="field analytics-farm-picker">
         <span class="field-label">{{ __("Farm") }}</span>
         <select class="input" name="farm">
@@ -58,7 +69,7 @@
     </label>
     <label class="field">
         <span class="field-label">{{ __('Period') }}</span>
-        <select class="input" id="analytics-period" name="period">
+        <select class="input" id="analytics-period" name="period" data-analytics-period-select>
             @foreach($dateFilter['periods'] as $period => $label)
                 <option value="{{ $period }}" @selected($dateFilter['period'] === $period)>{{ __($label) }}</option>
             @endforeach
@@ -86,7 +97,7 @@
     </label>
     <button class="btn btn-primary" type="submit">{{ __("Apply filter") }}</button>
     @if($selectedFarm !== '' || $dateFilter['period'] !== 'all')
-        <a class="analytics-reset" href="{{ route('analytics', ['farm' => '']) }}">{{ __('Reset') }}</a>
+        <a class="analytics-reset" href="{{ route('analytics', ['farm' => ''] + $farmReportsOverrides) }}">{{ __('Reset') }}</a>
     @endif
     <p class="analytics-scope"><strong>{{ __($selectedFarmName) }}</strong><span>{{ $dateFilter['label'] }}</span></p>
 </form>
@@ -173,7 +184,7 @@
         <div class="analytics-quick-periods">
             @foreach(['last_3_months', 'today'] as $quickPeriod)
                 @if($dateFilter['period'] !== $quickPeriod)
-                    <a class="btn btn-secondary" href="{{ route('analytics', ['farm' => $selectedFarm, 'period' => $quickPeriod]) }}">{{ __($dateFilter['periods'][$quickPeriod]) }}</a>
+                    <a class="btn btn-secondary" href="{{ route('analytics', ['farm' => $selectedFarm, 'period' => $quickPeriod] + $farmReportsOverrides) }}">{{ __($dateFilter['periods'][$quickPeriod]) }}</a>
                 @endif
             @endforeach
         </div>
@@ -209,19 +220,67 @@
     </div>
 </section>
 
-<section class="analytics-panel analytics-farms" aria-labelledby="farm-breakdown-title">
-    <header class="analytics-panel-heading"><div><h2 id="farm-breakdown-title">{{ __("Reports by farm") }}</h2><p>{{ __("Compare recorded results, then open a farm's reports.") }}</p></div></header>
+<section class="analytics-panel analytics-farms" id="reports-by-farm" aria-labelledby="farm-breakdown-title">
+    <header class="analytics-panel-heading">
+        <div>
+            <h2 id="farm-breakdown-title">{{ __('Reports by farm') }}</h2>
+            <p>{{ __("Compare recorded results, then open a farm's reports.") }}</p>
+            <p>
+                {{ __('Showing: :period', ['period' => $farmReportsPeriodLabel]) }}
+                @if($farmReportsHasCustomPeriod)
+                    <span class="farm-reports-custom">{{ __('Custom') }}</span>
+                    <a href="{{ $farmReportsMatchPageUrl }}">{{ __('Match page') }}</a>
+                @endif
+            </p>
+        </div>
+        <form class="farm-reports-filter" method="GET" action="{{ route('analytics') }}#reports-by-farm">
+            @foreach($pageFilterInputs as $name => $value)
+                <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+            @endforeach
+            <label>
+                <span class="sr-only">{{ __('Period') }}</span>
+                <select class="input" name="farm_reports_period" data-analytics-period-select>
+                    @foreach($farmReportsFilter['periods'] as $period => $label)
+                        <option value="{{ $period }}" @selected($farmReportsFilter['period'] === $period)>{{ __($label) }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <label data-analytics-periods="day" @if($farmReportsFilter['period'] !== 'day') hidden @endif>
+                <span class="sr-only">{{ __('Date') }}</span>
+                <input class="input" type="date" name="farm_reports_day" value="{{ $farmReportsFilter['day']->toDateString() }}" @disabled($farmReportsFilter['period'] !== 'day')>
+            </label>
+            <label data-analytics-periods="month" @if($farmReportsFilter['period'] !== 'month') hidden @endif>
+                <span class="sr-only">{{ __('Month') }}</span>
+                <select class="input" name="farm_reports_month" @disabled($farmReportsFilter['period'] !== 'month')>
+                    @foreach($farmReportsFilter['months'] as $month => $label)
+                        <option value="{{ $month }}" @selected($farmReportsFilter['month'] === $month)>{{ $label }}</option>
+                    @endforeach
+                </select>
+            </label>
+            @php($showFarmReportsYear = in_array($farmReportsFilter['period'], ['month', 'year'], true))
+            <label data-analytics-periods="month year" @unless($showFarmReportsYear) hidden @endunless>
+                <span class="sr-only">{{ __('Year') }}</span>
+                <select class="input" name="farm_reports_year" @disabled(!$showFarmReportsYear)>
+                    @foreach($farmReportsFilter['years'] as $year)
+                        <option value="{{ $year }}" @selected($farmReportsFilter['year'] === $year)>{{ $year }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <button type="submit" class="btn btn-secondary">{{ __('Apply') }}</button>
+        </form>
+    </header>
     @if($analytics['farmRows']->isEmpty())
         <p class="analytics-panel-note">{{ __("No registered farms yet.") }} @if($canViewReports)<a href="{{ route('farm-settings.index') }}">{{ __("Manage farms") }}</a> {{ __("to register one.") }}@endif</p>
     @else
+        @php($showFarmReportsUnavailable = $analytics['farmRows']->sum('unavailable') > 0)
         <div class="analytics-table-wrap" tabindex="0" role="region" aria-label="Screening counts by farm">
             <table class="analytics-farm-table">
-                <thead><tr><th scope="col">{{ __("Farm") }}</th><th scope="col">{{ __("Total") }}</th><th scope="col">{{ __("Healthy") }}</th><th scope="col">{{ __("Disease indications") }}</th><th scope="col">{{ __("Inconclusive") }}</th>@if($analytics['summary']['unavailable'])<th scope="col">{{ __("Unavailable") }}</th>@endif</tr></thead>
+                <thead><tr><th scope="col">{{ __("Farm") }}</th><th scope="col">{{ __("Total") }}</th><th scope="col">{{ __("Healthy") }}</th><th scope="col">{{ __("Disease indications") }}</th><th scope="col">{{ __("Inconclusive") }}</th>@if($showFarmReportsUnavailable)<th scope="col">{{ __("Unavailable") }}</th>@endif</tr></thead>
                 <tbody>
                     @foreach($analytics['farmRows'] as $farm)
                         <tr>
                             <th scope="row">@if($canViewReports)<a href="{{ $farm['href'] }}">{{ $farm['name'] }}<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>@else{{ $farm['name'] }}@endif<small>{{ $farm['location'] ?: 'Location not provided' }}</small></th>
-                            <td><strong>{{ $farm['total'] }}</strong></td><td>{{ $farm['healthy'] }}</td><td>{{ $farm['disease'] }}</td><td>{{ $farm['inconclusive'] }}</td>@if($analytics['summary']['unavailable'])<td>{{ $farm['unavailable'] }}</td>@endif
+                            <td><strong>{{ $farm['total'] }}</strong></td><td>{{ $farm['healthy'] }}</td><td>{{ $farm['disease'] }}</td><td>{{ $farm['inconclusive'] }}</td>@if($showFarmReportsUnavailable)<td>{{ $farm['unavailable'] }}</td>@endif
                         </tr>
                     @endforeach
                 </tbody>
@@ -315,8 +374,7 @@
 
 @push('scripts')
 <script>
-    (() => {
-        const period = document.getElementById('analytics-period');
+    for (const period of document.querySelectorAll('[data-analytics-period-select]')) {
         const pickers = period.form.querySelectorAll('[data-analytics-periods]');
         function updatePickers() {
             for (const picker of pickers) {
@@ -327,6 +385,6 @@
         }
         period.addEventListener('change', updatePickers);
         updatePickers();
-    })();
+    }
 </script>
 @endpush
