@@ -49,7 +49,6 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
                     @endif
                 @endguest
                 @auth
-                    <a class="nav-link" href="{{ route('settings.edit') }}">{{ __('Settings') }}</a>
                     <span class="avatar" title="{{ auth()->user()->name }}">{{ strtoupper(substr(auth()->user()->name, 0, 2)) }}</span>
                     <form method="POST" action="{{ route('logout') }}">@csrf<button class="nav-link" type="submit" aria-label="Sign out"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M10 17l5-5-5-5M15 12H3M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></svg></button></form>
                 @endauth
