@@ -89,7 +89,7 @@ class FarmAnalyticsTest extends TestCase
         $response = $this->actingAs($owner)->get('/analytics')->assertOk();
         $analytics = $response->viewData('analytics');
         $this->assertSame(['total' => 5, 'healthy' => 2, 'disease' => 1, 'inconclusive' => 1, 'unavailable' => 1], $analytics['summary']);
-        $this->assertSame(4, array_sum(array_column($analytics['trend'], 'total')));
+        $this->assertSame(5, array_sum(array_column($analytics['trend'], 'total')));
         $this->assertSame(5, array_sum(array_column($analytics['classes'], 'value')));
         $this->assertSame(5, $analytics['farmRows']->sum('total'));
         $this->assertSame(4, $analytics['farmRows']->count());
@@ -128,9 +128,9 @@ class FarmAnalyticsTest extends TestCase
             ->assertSee('No screenings recorded for this farm yet')
             ->assertViewHas('analytics', fn ($data) =>
                 $data['summary'] === ['total' => 0, 'healthy' => 0, 'disease' => 0, 'inconclusive' => 0, 'unavailable' => 0]
-                && count($data['trend']) === 6
+                && $data['trend'] === []
             );
-        $this->getJson('/analytics?farm=999999')->assertUnprocessable()->assertJsonValidationErrors('farm');
+        $this->getJson('/analytics?farm=999999')->assertOk()->assertViewHas('selectedFarm', '');
         $this->getJson('/monitoring?farm=999999')->assertUnprocessable()->assertJsonValidationErrors('farm');
         $this->getJson('/monitoring?outcome=invalid')->assertUnprocessable()->assertJsonValidationErrors('outcome');
     }

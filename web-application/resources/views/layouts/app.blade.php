@@ -74,8 +74,10 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
                         @if(auth()->user()->canSubmitScreenings())<a class="{{ request()->routeIs('screenings.*') ? 'active' : '' }}" href="{{ route('screenings.create') }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span>{{ __("AI Screening") }}</span></a>@endif
                         <a class="{{ request()->routeIs('monitoring','cases.*') ? 'active' : '' }}" href="{{ route('monitoring') }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 5h16v14H4zM8 9h8M8 13h5"/></svg><span>{{ __("Reports") }}</span></a>
                     @endif
-                    @if(auth()->user()->role === 'farm_owner')
+                    @if(in_array(auth()->user()->role, ['farm_owner', 'system_administrator'], true))
                         <a class="{{ request()->routeIs('analytics') ? 'active' : '' }}" href="{{ route('analytics') }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>{{ __("Analytics") }}</span></a>
+                    @endif
+                    @if(auth()->user()->role === 'farm_owner')
                         <a class="{{ request()->routeIs('farm-settings.*') ? 'active' : '' }}" href="{{ route('farm-settings.index') }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 7h16M7 3v8M4 17h16M16 13v8"/></svg><span>{{ __("Manage Farms") }}</span></a>
                         <a class="{{ request()->routeIs('accounts.*') ? 'active' : '' }}" href="{{ route('accounts.index') }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-4 2-7 6-7s6 3 6 7M18 8v6M15 11h6"/></svg><span>{{ __("Manage Accounts") }}</span></a>
                     @endif
@@ -98,7 +100,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
     @auth
         @php
-            $mobileNavClass = auth()->user()->role === 'farm_owner' ? 'five' : (auth()->user()->isOperational() ? 'four' : 'three');
+            $mobileNavClass = auth()->user()->role === 'farm_owner' ? 'five' : (auth()->user()->isOperational() || auth()->user()->role === 'system_administrator' ? 'four' : 'three');
         @endphp
         <nav class="mobile-nav mobile-nav-{{ $mobileNavClass }}" aria-label="Mobile navigation">
             <a class="{{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 11 12 4l9 7v9H3z"/></svg>{{ __("Home") }}</a>
@@ -112,6 +114,9 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
                 @else<a href="{{ route('advisories') }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 4h14v16H5z"/></svg>{{ __("Advisories") }}</a>@endif
             @else
                 <a class="{{ request()->routeIs('admin.*') ? 'active' : '' }}" href="{{ route('admin.index') }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3 4 7v5c0 5 3 8 8 10 5-2 8-5 8-10V7z"/></svg>{{ __("Admin") }}</a>
+                @if(auth()->user()->role === 'system_administrator')
+                    <a class="{{ request()->routeIs('analytics') ? 'active' : '' }}" href="{{ route('analytics') }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 20V10M10 20V4M16 20v-7"/></svg>{{ __("Analytics") }}</a>
+                @endif
                 <a class="{{ request()->routeIs('advisories') ? 'active' : '' }}" href="{{ route('advisories') }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 4h14v16H5z"/></svg>{{ __("Advisories") }}</a>
             @endif
         </nav>

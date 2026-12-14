@@ -17,7 +17,7 @@ class Prediction extends Model
         return "CASE
             WHEN predictions.decision_status = 'inconclusive' OR predictions.predicted_class = 'inconclusive' THEN 'inconclusive'
             WHEN predictions.decision_status = 'conclusive' AND predictions.predicted_class = 'healthy_banana' THEN 'healthy'
-            WHEN predictions.decision_status = 'conclusive' AND predictions.predicted_class IN ('black_sigatoka', 'fusarium_wilt', 'banana_bunchy_top_disease') THEN 'disease'
+            WHEN predictions.decision_status = 'conclusive' AND predictions.predicted_class IN ('black_sigatoka', 'fusarium_wilt', 'banana_bunchy_top_disease', 'bbtv') THEN 'disease'
             ELSE 'unavailable'
         END";
     }

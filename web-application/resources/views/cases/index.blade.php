@@ -2,7 +2,8 @@
 @section('title', 'Reports - BananaShield')
 @section('content')
 @php
-    $isFiltered = $selectedFarm !== '' || $selectedOutcome !== '' || $search !== '' || $selectedBlock !== '' || $selectedStatus !== '' || $selectedReview !== '' || $selectedDecision !== '' || $selectedReportScope !== 'all';
+    $hasRecordedRange = request()->filled(['recorded_from', 'recorded_to']);
+    $isFiltered = $selectedFarm !== '' || $selectedOutcome !== '' || $search !== '' || $selectedBlock !== '' || $selectedStatus !== '' || $selectedReview !== '' || $selectedDecision !== '' || $selectedReportScope !== 'all' || $hasRecordedRange;
     $selectedBlockLabel = $selectedBlock === '__unassigned'
         ? 'Unassigned block'
         : ($blocks->firstWhere('query', $selectedBlock)['name'] ?? $selectedBlock);
@@ -30,6 +31,10 @@
 </div>
 
 <form class="card report-search" method="GET" action="{{ route('monitoring') }}" role="search" aria-label="Search and filter reports">
+    @if($hasRecordedRange)
+        <input type="hidden" name="recorded_from" value="{{ request('recorded_from') }}">
+        <input type="hidden" name="recorded_to" value="{{ request('recorded_to') }}">
+    @endif
     @if($selectedReview !== '')<input type="hidden" name="review" value="{{ $selectedReview }}">@endif
     @if($selectedDecision !== '')<input type="hidden" name="decision" value="{{ $selectedDecision }}">@endif
     <div class="report-search-main">
