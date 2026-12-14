@@ -38,12 +38,16 @@ Route::middleware(['auth', 'role:monitoring_personnel'])->group(function () {
 
 Route::middleware(['auth', 'role:farm_owner,monitoring_personnel'])->group(function () {
     Route::get('/monitoring',[CaseController::class,'index'])->name('monitoring');
+});
+Route::middleware(['auth', 'role:farm_owner,monitoring_personnel,system_administrator'])->group(function () {
     Route::get('/cases/{case}',[CaseController::class,'show'])->name('cases.show');
     Route::get('/cases/{case}/images/{image}',[CaseController::class,'image'])->name('cases.images.show');
 });
 
 Route::post('/cases/{case}/review',[CaseController::class,'review'])
     ->middleware(['auth', 'role:farm_owner'])->name('cases.review');
+Route::patch('/cases/{case}/recommendation', [CaseController::class, 'updateRecommendation'])
+    ->middleware(['auth', 'role:farm_owner'])->name('cases.recommendation.update');
 Route::get('/analytics',AnalyticsController::class)
     ->middleware(['auth', 'role:farm_owner'])->name('analytics');
 Route::middleware(['auth', 'role:farm_owner'])->prefix('farm-settings')->name('farm-settings.')->group(function () {

@@ -1,5 +1,43 @@
 @extends('layouts.app')
 @section('title', $case->case_number.' - BananaShield')
+@push('styles')
+<style>
+    .case-detail-side { display: flex; flex-direction: column; gap: 12px; }
+    .case-detail-side > .notice { flex: none; }
+    .case-review-card { max-height: none; overflow-y: visible; }
+    .case-review-card .form-stack { gap: 14px; }
+    .owner-recommendation { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+    .owner-recommendation > h3, .owner-recommendation > p { margin: 0; }
+    .owner-recommendation-text { white-space: pre-line; overflow-wrap: anywhere; }
+    .owner-recommendation textarea { min-height: 6rem; resize: vertical; }
+
+    @media (width > 1000px) {
+        .case-detail-side {
+            --case-review-top: calc(73px + 1rem);
+            position: sticky;
+            top: var(--case-review-top);
+            align-self: start;
+            max-height: calc(100vh - var(--case-review-top) - 1rem);
+            max-height: calc(100dvh - var(--case-review-top) - 1rem);
+        }
+        .case-review-card {
+            min-height: 0;
+            max-height: inherit;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            scrollbar-gutter: stable;
+        }
+        .case-review-card::-webkit-scrollbar { width: 6px; }
+        .case-review-card::-webkit-scrollbar-thumb { background: #839e8d; border-radius: 6px; }
+        @supports (scrollbar-width: thin) {
+            .case-review-card {
+                scrollbar-width: thin;
+                scrollbar-color: #839e8d transparent;
+            }
+        }
+    }
+</style>
+@endpush
 @section('content')
 @php
     $isSubmitter = $case->wasSubmittedBy(auth()->user());
@@ -22,7 +60,11 @@
             <p class="field-help" role="status">{{ __("This case is closed and cannot receive further follow-ups.") }}</p>
         @endif
     </div>
-    <a class="btn btn-secondary" href="{{ route('monitoring') }}">{{ __("Back to monitoring") }}</a>
+    @if(auth()->user()->role === 'system_administrator')
+        <a class="btn btn-secondary" href="{{ route('admin.index') }}">{{ __('Administration') }}</a>
+    @else
+        <a class="btn btn-secondary" href="{{ route('monitoring') }}">{{ __("Back to monitoring") }}</a>
+    @endif
 </div>
 
 <section class="case-detail-grid">
@@ -90,10 +132,71 @@
 </div>
 
 <aside class="case-detail-side">
-    <div class="sticky-help">
-        <article class="card card-pad"><p class="eyebrow">{{ __("Farm owner review") }}</p><h2>{{ __($case->review_status) }}</h2>@if($case->reviewer)<p class="field-help">Reviewed by {{ $case->reviewer->name }} on {{ $case->reviewed_at?->format('M j, Y') }}</p>@endif @if($case->review_notes)<p>{{ $case->review_notes }}</p>@endif @if(auth()->user()->role === 'farm_owner')<form class="form-stack" method="POST" action="{{ route('cases.review',$case) }}">@csrf<label class="field"><span class="field-label">{{ __("Review decision") }}</span><select name="review_status" required class="input"><option value="reviewed">{{ __("Reviewed") }}</option><option value="needs_follow_up">{{ __("Needs follow-up") }}</option><option value="referred">{{ __("Recommend professional referral") }}</option><option value="closed">{{ __("Close case") }}</option></select></label><label class="field"><span class="field-label">{{ __("Owner notes") }}</span><textarea name="review_notes" maxlength="2000" class="input"></textarea></label><button class="btn btn-primary" type="submit">{{ __("Save owner review") }}</button></form>@else<p class="field-help">{{ __("The Farm Owner reviews submitted reports. Historical AI results remain unchanged by review decisions.") }}</p>@endif</article>
-        <article class="notice notice-amber" style="margin-top:18px"><span>{{ __("Seek professional assessment or laboratory confirmation for uncertain, low-confidence, serious, or worsening cases.") }}</span></article>
-    </div>
+    <article class="card card-pad case-review-card" tabindex="0" aria-labelledby="case-review-heading">
+        <p class="eyebrow" id="case-review-heading">{{ __("Farm owner review") }}</p>
+        <h2>{{ __($case->review_status) }}</h2>
+        @if($case->reviewer)
+            <p class="field-help">Reviewed by {{ $case->reviewer->name }} on {{ $case->reviewed_at?->format('M j, Y') }}</p>
+        @endif
+        @if($case->review_notes)
+            <p>{{ $case->review_notes }}</p>
+        @endif
+        @if(auth()->user()->role === 'farm_owner')
+            <form class="form-stack" method="POST" action="{{ route('cases.review', $case) }}">
+                @csrf
+                <label class="field"><span class="field-label">{{ __("Review decision") }}</span>
+                    <select name="review_status" required class="input">
+                        <option value="reviewed">{{ __("Reviewed") }}</option>
+                        <option value="needs_follow_up">{{ __("Needs follow-up") }}</option>
+                        <option value="referred">{{ __("Recommend professional referral") }}</option>
+                        <option value="closed">{{ __("Close case") }}</option>
+                    </select>
+                </label>
+                <label class="field"><span class="field-label">{{ __("Owner notes") }}</span>
+                    <textarea name="review_notes" maxlength="2000" class="input"></textarea>
+                </label>
+                <button class="btn btn-primary" type="submit">{{ __("Save owner review") }}</button>
+            </form>
+        @else
+            <p class="field-help">{{ __("The Farm Owner reviews submitted reports. Historical AI results remain unchanged by review decisions.") }}</p>
+        @endif
+
+        <section class="owner-recommendation form-stack" id="owner-recommendation" aria-labelledby="owner-recommendation-heading">
+            <h3 id="owner-recommendation-heading">{{ __('Owner recommendation') }}</h3>
+            @if($case->owner_recommendation !== null)
+                <div>
+                    <p class="owner-recommendation-text">{{ $case->owner_recommendation }}</p>
+                    <p class="field-help">
+                        {{ __('Last saved by :name', ['name' => $case->recommendationAuthor?->name ?? __('Unknown owner')]) }}
+                        @if($case->owner_recommendation_updated_at)
+                            &middot; <time datetime="{{ $case->owner_recommendation_updated_at->toAtomString() }}">{{ $case->owner_recommendation_updated_at->format('Y-m-d H:i') }}</time>
+                        @endif
+                    </p>
+                </div>
+            @else
+                <p class="field-help">{{ __('No owner recommendation added yet.') }}</p>
+            @endif
+            @if(auth()->user()->role === 'farm_owner')
+                @php($draft = old('owner_recommendation', $case->owner_recommendation))
+                <form class="form-stack" method="POST" action="{{ route('cases.recommendation.update', $case) }}">
+                    @csrf
+                    @method('PATCH')
+                    <div class="field">
+                        <label class="field-label" for="recommendation-text">{{ __('Recommendation for personnel') }}</label>
+                        <textarea id="recommendation-text" class="input" name="owner_recommendation" required maxlength="1500"
+                            aria-describedby="recommendation-help{{ $errors->recommendation->has('owner_recommendation') ? ' recommendation-error' : '' }}"
+                            @error('owner_recommendation', 'recommendation') aria-invalid="true" @enderror>{{ is_string($draft) ? $draft : '' }}</textarea>
+                        <p id="recommendation-help" class="field-help">{{ __('Add field instructions, follow-up guidance, or farm-level actions for personnel.') }}</p>
+                        @error('owner_recommendation', 'recommendation')
+                            <p class="alert alert-error" id="recommendation-error" role="alert">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    <div><button class="btn btn-primary" type="submit">{{ $case->owner_recommendation !== null ? __('Update recommendation') : __('Save recommendation') }}</button></div>
+                </form>
+            @endif
+        </section>
+    </article>
+    <article class="notice notice-amber"><span>{{ __("Seek professional assessment or laboratory confirmation for uncertain, low-confidence, serious, or worsening cases.") }}</span></article>
 </aside>
 </section>
 @endsection

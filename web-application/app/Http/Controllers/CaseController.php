@@ -185,7 +185,7 @@ class CaseController extends Controller
     public function show(Request $request, PlantCase $case, PrototypeContentService $content)
     {
         $this->authorizeCaseRead($request, $case);
-        $case->load(['submitter', 'reviewer', 'farmProfile', 'images', 'latestPrediction.modelVersion', 'latestPrediction.advisory.disease', 'followUps.creator']);
+        $case->load(['submitter', 'reviewer', 'recommendationAuthor', 'farmProfile', 'images', 'latestPrediction.modelVersion', 'latestPrediction.advisory.disease', 'followUps.creator']);
         $advisory = $this->advisoryFor($case->latestPrediction, $content);
 
         return view('cases.show', compact('case', 'advisory'));
@@ -246,6 +246,7 @@ class CaseController extends Controller
 
     public function review(Request $request, PlantCase $case, AuditLogger $audit)
     {
+        $this->authorizeCaseRead($request, $case);
         $data = $request->validate([
             'review_status' => 'required|in:reviewed,needs_follow_up,referred,closed',
             'review_notes' => 'nullable|string|max:2000',
@@ -262,6 +263,29 @@ class CaseController extends Controller
         $audit->record('case.owner_reviewed', $case, metadata: ['review_status' => $data['review_status']]);
 
         return back()->with('success', 'Owner review saved without changing the historical prediction.');
+    }
+
+    public function updateRecommendation(Request $request, PlantCase $case, AuditLogger $audit)
+    {
+        $this->authorizeCaseRead($request, $case);
+        $data = $request->validateWithBag('recommendation', [
+            'owner_recommendation' => ['bail', 'required', 'string', 'max:1500'],
+        ], [
+            'owner_recommendation.required' => __('Enter an owner recommendation.'),
+            'owner_recommendation.string' => __('The owner recommendation must be text.'),
+            'owner_recommendation.max' => __('Use 1,500 characters or fewer.'),
+        ]);
+
+        $case->getConnection()->transaction(function () use ($request, $case, $audit, $data) {
+            $case->update($data + [
+                'owner_recommendation_by' => $request->user()->id,
+                'owner_recommendation_updated_at' => now(),
+            ]);
+            $audit->record('case.owner_recommendation_saved', $case);
+        });
+
+        return redirect()->route('cases.show', $case)
+            ->with('success', __('Owner recommendation saved.'));
     }
 
     private function authorizeCaseRead(Request $request, PlantCase $case): void

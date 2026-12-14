@@ -15,6 +15,7 @@
         html.text-size-large .data-table, html.text-size-large .field-label,
         html.text-size-large .sidebar-nav a { font-size: 1rem; }
     </style>
+    @stack('styles')
 </head>
 <body class="{{ request()->routeIs('login') ? 'auth-route' : 'app-route' }} {{ request()->routeIs('dashboard') ? 'dashboard-route' : '' }} {{ auth()->check() ? 'role-'.auth()->user()->role : '' }}">
 <!--
