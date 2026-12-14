@@ -6,6 +6,8 @@ use App\Models\FarmProfile;
 use App\Models\PlantCase;
 use App\Models\Prediction;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
@@ -27,14 +29,17 @@ class AnalyticsController extends Controller
         $validFarms = array_merge(['__unassigned'], array_map('strval', $farms->modelKeys()));
         $selectedFarm = in_array($farm, $validFarms, true) ? $farm : '';
         $visibleCases = PlantCase::query()->visibleTo($request->user());
-        $dateFilter = $this->dateFilter($request, (clone $visibleCases)->min('cases.created_at'));
-        $reportParams = ['farm' => $selectedFarm];
-        if ($dateFilter['start']) {
-            $reportParams += [
-                'recorded_from' => $dateFilter['start']->toDateString(),
-                'recorded_to' => $dateFilter['end']->toDateString(),
-            ];
-        }
+        $earliest = (clone $visibleCases)->min('cases.created_at');
+        $dateFilter = $this->dateFilter($request, $earliest);
+        $farmReportsFilter = $this->dateFilter($request, $earliest, 'farm_reports_', $dateFilter);
+        $pagePeriod = $this->periodParams($dateFilter);
+        $farmReportsPeriod = $this->periodParams($farmReportsFilter);
+        $farmReportsHasCustomPeriod = $farmReportsPeriod !== $pagePeriod;
+        $farmReportsParams = ['farm' => $selectedFarm] + $farmReportsPeriod + $this->reportDateParams($farmReportsFilter);
+        $reportParams = ['farm' => $selectedFarm] + $this->reportDateParams($dateFilter);
+        $farmReportsOverrides = $farmReportsHasCustomPeriod
+            ? $this->periodParams($farmReportsFilter, 'farm_reports_')
+            : [];
 
         // Use only the latest prediction for each saved screening.
         $latestPredictions = Prediction::query()
@@ -45,17 +50,13 @@ class AnalyticsController extends Controller
             ->leftJoin('predictions', 'predictions.id', '=', 'latest.prediction_id')
             ->select('cases.id', 'cases.farm_profile_id', 'cases.farm_section', 'cases.created_at', 'cases.status', 'cases.review_status', 'predictions.predicted_class', 'predictions.decision_status')
             ->selectRaw(Prediction::outcomeSql().' as outcome');
-        if ($dateFilter['start']) {
-            $caseRows->recordedBetween($dateFilter['start'], $dateFilter['end']);
-        }
-
         if ($selectedFarm === '__unassigned') {
             $caseRows->whereNull('cases.farm_profile_id');
         } elseif ($selectedFarm !== '') {
             $caseRows->where('cases.farm_profile_id', $selectedFarm);
         }
 
-        $records = DB::query()->fromSub($caseRows, 'reports');
+        $records = $this->recordsForPeriod(clone $caseRows, $dateFilter);
         $summary = $this->counts((clone $records)->selectRaw($this->countColumns())->first());
         $metrics = [
             ['label' => 'Recorded screenings', 'value' => $summary['total'], 'hint' => 'All saved results', 'tone' => 'forest', 'href' => route('monitoring', $reportParams)],
@@ -86,20 +87,21 @@ class AnalyticsController extends Controller
         );
         $pendingReview = (clone $records)->where('review_status', 'pending')->count();
 
-        $farmCounts = (clone $records)->selectRaw('farm_profile_id, '.$this->countColumns())
+        $farmRecords = $farmReportsHasCustomPeriod ? $this->recordsForPeriod($caseRows, $farmReportsFilter) : clone $records;
+        $farmCounts = $farmRecords->selectRaw('farm_profile_id, '.$this->countColumns())
             ->groupBy('farm_profile_id')->get()->keyBy(fn ($row) => $row->farm_profile_id ?? '__unassigned');
         $farmRows = $farms
             ->filter(fn ($farm) => $selectedFarm === '' || (string) $farm->id === $selectedFarm)
             ->map(fn ($farm) => [
                 'name' => $farm->farm_name,
                 'location' => collect([$farm->municipality, $farm->province])->filter()->implode(', '),
-                'href' => route('monitoring', ['farm' => $farm->id] + $reportParams),
+                'href' => route('monitoring', ['farm' => $farm->id] + $farmReportsParams),
             ] + $this->counts($farmCounts->get($farm->id)))->values();
         if ($farmCounts->has('__unassigned') || $selectedFarm === '__unassigned') {
             $farmRows->push([
                 'name' => 'Farm not assigned',
                 'location' => 'Reports without a linked farm',
-                'href' => route('monitoring', ['farm' => '__unassigned'] + $reportParams),
+                'href' => route('monitoring', ['farm' => '__unassigned'] + $farmReportsParams),
             ] + $this->counts($farmCounts->get('__unassigned')));
         }
 
@@ -119,26 +121,73 @@ class AnalyticsController extends Controller
                 : ($farms->firstWhere('id', $selectedFarm)?->farm_name ?? 'All farms'),
             'reportParams' => $reportParams,
             'dateFilter' => $dateFilter,
+            'farmReportsFilter' => $farmReportsFilter,
+            'farmReportsPeriodLabel' => $farmReportsFilter['label'],
+            'farmReportsHasCustomPeriod' => $farmReportsHasCustomPeriod,
+            'farmReportsOverrides' => $farmReportsOverrides,
+            'pageFilterInputs' => [
+                'farm' => $selectedFarm,
+                'period' => $dateFilter['period'],
+                'day' => $dateFilter['day']->toDateString(),
+                'month' => $dateFilter['month'],
+                'year' => $dateFilter['year'],
+            ],
+            'farmReportsMatchPageUrl' => route('analytics', collect($request->query())
+                ->reject(fn ($value, $key) => str_starts_with((string) $key, 'farm_reports_'))->all()).'#reports-by-farm',
             'canViewReports' => $request->user()->role === 'farm_owner',
             'analytics' => compact('metrics', 'summary', 'classes', 'trend', 'diseaseFrequency', 'statuses', 'pendingReview', 'farmRows', 'blockAnalytics'),
         ]);
     }
 
-    private function dateFilter(Request $request, ?string $earliest): array
+    private function recordsForPeriod(Builder $caseRows, array $filter): QueryBuilder
+    {
+        if ($filter['start']) {
+            $caseRows->recordedBetween($filter['start'], $filter['end']);
+        }
+
+        return DB::query()->fromSub($caseRows, 'reports');
+    }
+
+    private function reportDateParams(array $filter): array
+    {
+        return $filter['start'] ? [
+            'recorded_from' => $filter['start']->toDateString(),
+            'recorded_to' => $filter['end']->toDateString(),
+        ] : [];
+    }
+
+    private function periodParams(array $filter, string $prefix = ''): array
+    {
+        $period = $filter['period'];
+
+        return [$prefix.'period' => $period] + match ($period) {
+            'day' => [$prefix.'day' => $filter['day']->toDateString()],
+            'month' => [$prefix.'month' => $filter['month'], $prefix.'year' => $filter['year']],
+            'year' => [$prefix.'year' => $filter['year']],
+            default => [],
+        };
+    }
+
+    private function dateFilter(Request $request, ?string $earliest, string $prefix = '', ?array $fallback = null): array
     {
         $today = CarbonImmutable::today()->locale(app()->getLocale());
         $periods = [
             'all' => 'All time', 'today' => 'Today', 'last_3_months' => 'Last 3 months',
             'day' => 'By day', 'month' => 'By month', 'year' => 'By year',
         ];
-        $period = $request->query('period');
-        $period = is_string($period) && isset($periods[$period]) ? $period : 'all';
+        $period = $request->query($prefix.'period');
+        if (! is_string($period) || ! isset($periods[$period])) {
+            if ($fallback !== null) {
+                return $fallback;
+            }
+            $period = 'all';
+        }
         $years = range($today->year, min($today->year, $earliest ? CarbonImmutable::parse($earliest)->year : $today->year));
-        $year = $request->query('year');
+        $year = $request->query($prefix.'year');
         $year = in_array($year, array_map('strval', $years), true) ? (int) $year : $today->year;
-        $month = $request->query('month');
+        $month = $request->query($prefix.'month');
         $month = in_array($month, array_map('strval', range(1, 12)), true) ? (int) $month : $today->month;
-        $day = $request->query('day');
+        $day = $request->query($prefix.'day');
         $day = is_string($day) && preg_match('/\A(\d{4})-(\d{2})-(\d{2})\z/', $day, $parts)
             && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])
             ? CarbonImmutable::parse($day)->locale(app()->getLocale())
