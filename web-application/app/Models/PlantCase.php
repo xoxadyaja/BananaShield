@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PlantCase extends Model
 {
@@ -16,6 +17,7 @@ class PlantCase extends Model
         return [
             'observed_at' => 'date',
             'reviewed_at' => 'datetime',
+            'owner_recommendation_updated_at' => 'datetime',
             'referred_at' => 'datetime',
             'closed_at' => 'datetime',
         ];
@@ -29,6 +31,11 @@ class PlantCase extends Model
     public function reviewer()
     {
         return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    public function recommendationAuthor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_recommendation_by');
     }
 
     public function farmProfile()
@@ -86,7 +93,7 @@ class PlantCase extends Model
     public function isVisibleTo(User $user): bool
     {
         return $this->isReportable()
-            && in_array($user->role, ['farm_owner', 'monitoring_personnel'], true);
+            && in_array($user->role, ['farm_owner', 'monitoring_personnel', 'system_administrator'], true);
     }
 
     public function wasSubmittedBy(User $user): bool
