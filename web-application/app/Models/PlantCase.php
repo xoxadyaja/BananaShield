@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -67,6 +68,15 @@ class PlantCase extends Model
     {
         // Every completed screening is reportable, including healthy results.
         return $query;
+    }
+
+    public function scopeRecordedBetween(Builder $query, CarbonImmutable $start, CarbonImmutable $end): Builder
+    {
+        // Keep the full final day, including imported timestamps with fractional seconds.
+        return $query->whereBetween('cases.created_at', [
+            $start->startOfDay()->toDateTimeString(),
+            $end->endOfDay()->format('Y-m-d H:i:s.u'),
+        ]);
     }
 
     public function scopeOutcome(Builder $query, string $outcome): Builder

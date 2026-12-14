@@ -49,7 +49,7 @@ Route::post('/cases/{case}/review',[CaseController::class,'review'])
 Route::patch('/cases/{case}/recommendation', [CaseController::class, 'updateRecommendation'])
     ->middleware(['auth', 'role:farm_owner'])->name('cases.recommendation.update');
 Route::get('/analytics',AnalyticsController::class)
-    ->middleware(['auth', 'role:farm_owner'])->name('analytics');
+    ->middleware(['auth', 'role:farm_owner,system_administrator'])->name('analytics');
 Route::middleware(['auth', 'role:farm_owner'])->prefix('farm-settings')->name('farm-settings.')->group(function () {
     Route::get('/', [FarmSettingsController::class, 'index'])->name('index');
     Route::patch('/', [FarmSettingsController::class, 'update'])->name('update');

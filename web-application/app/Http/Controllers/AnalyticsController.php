@@ -9,32 +9,45 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 
 class AnalyticsController extends Controller
 {
+    private const DISEASES = [
+        'black_sigatoka' => 'Black Sigatoka',
+        'fusarium_wilt' => 'Fusarium Wilt',
+        'banana_bunchy_top_disease' => 'Banana Bunchy Top Disease',
+    ];
+
     public function __invoke(Request $request)
     {
         $farms = FarmProfile::query()->with('sections')->orderBy('farm_name')->get();
-        $filters = $request->validate([
-            'farm' => ['nullable', 'string', Rule::in(array_merge(
-                ['__unassigned'], $farms->modelKeys()
-            ))],
-        ]);
-        $selectedFarm = $request->query->has('farm')
-            ? ($filters['farm'] ?? '')
+        $farm = $request->query->has('farm')
+            ? $request->query('farm')
             : (string) ($request->user()->default_farm_profile_id ?? '');
+        $validFarms = array_merge(['__unassigned'], array_map('strval', $farms->modelKeys()));
+        $selectedFarm = in_array($farm, $validFarms, true) ? $farm : '';
+        $visibleCases = PlantCase::query()->visibleTo($request->user());
+        $dateFilter = $this->dateFilter($request, (clone $visibleCases)->min('cases.created_at'));
         $reportParams = ['farm' => $selectedFarm];
+        if ($dateFilter['start']) {
+            $reportParams += [
+                'recorded_from' => $dateFilter['start']->toDateString(),
+                'recorded_to' => $dateFilter['end']->toDateString(),
+            ];
+        }
 
         // Use only the latest prediction for each saved screening.
         $latestPredictions = Prediction::query()
             ->selectRaw('case_id, MAX(id) as prediction_id')
             ->groupBy('case_id');
-        $caseRows = PlantCase::query()->visibleTo($request->user())
+        $caseRows = $visibleCases
             ->leftJoinSub($latestPredictions, 'latest', 'latest.case_id', '=', 'cases.id')
             ->leftJoin('predictions', 'predictions.id', '=', 'latest.prediction_id')
             ->select('cases.id', 'cases.farm_profile_id', 'cases.farm_section', 'cases.created_at', 'cases.status', 'cases.review_status', 'predictions.predicted_class', 'predictions.decision_status')
             ->selectRaw(Prediction::outcomeSql().' as outcome');
+        if ($dateFilter['start']) {
+            $caseRows->recordedBetween($dateFilter['start'], $dateFilter['end']);
+        }
 
         if ($selectedFarm === '__unassigned') {
             $caseRows->whereNull('cases.farm_profile_id');
@@ -51,14 +64,11 @@ class AnalyticsController extends Controller
             ['label' => 'Inconclusive results', 'value' => $summary['inconclusive'], 'hint' => 'Results needing another look', 'tone' => 'gold', 'href' => route('monitoring', $reportParams + ['outcome' => 'inconclusive'])],
         ];
 
-        $classExpression = "CASE WHEN outcome IN ('inconclusive', 'unavailable') THEN outcome ELSE predicted_class END";
+        $classExpression = "CASE WHEN outcome IN ('inconclusive', 'unavailable') THEN outcome
+            WHEN predicted_class = 'bbtv' THEN 'banana_bunchy_top_disease' ELSE predicted_class END";
         $classCounts = (clone $records)->selectRaw($classExpression.' as class_key, COUNT(*) as total')
             ->groupByRaw($classExpression)->pluck('total', 'class_key');
-        $classes = collect([
-            'healthy_banana' => 'Healthy Banana',
-            'black_sigatoka' => 'Black Sigatoka',
-            'fusarium_wilt' => 'Fusarium Wilt',
-            'banana_bunchy_top_disease' => 'Banana Bunchy Top Disease',
+        $classes = collect(['healthy_banana' => 'Healthy Banana'] + self::DISEASES + [
             'inconclusive' => 'Inconclusive result',
             'unavailable' => 'Result unavailable',
         ])->map(fn ($label, $key) => [
@@ -67,22 +77,8 @@ class AnalyticsController extends Controller
             'tone' => $key === 'healthy_banana' ? 'healthy' : ($key === 'inconclusive' ? 'inconclusive' : ($key === 'unavailable' ? 'unavailable' : 'disease')),
         ])->values()->all();
 
-        $trendStart = CarbonImmutable::now()->startOfMonth()->subMonths(5);
-        $trendEnd = CarbonImmutable::now()->startOfMonth()->addMonth();
-        $monthExpression = $records->getConnection()->getDriverName() === 'pgsql'
-            ? "TO_CHAR(created_at, 'YYYY-MM')"
-            : 'SUBSTR(created_at, 1, 7)';
-        $monthCounts = (clone $records)
-            ->where('created_at', '>=', $trendStart)->where('created_at', '<', $trendEnd)
-            ->selectRaw($monthExpression.' as month_key, '.$this->countColumns())
-            ->groupByRaw($monthExpression)->get()->keyBy('month_key');
-        $trend = collect(range(0, 5))->map(function ($offset) use ($trendStart, $monthCounts) {
-            $month = $trendStart->addMonths($offset);
-            return [
-                'label' => $month->format('M'),
-                'full_label' => $month->format('F Y'),
-            ] + $this->counts($monthCounts->get($month->format('Y-m')));
-        })->all();
+        $trend = $this->trend((clone $records)->select('created_at', 'outcome')->cursor(), $dateFilter);
+        $diseaseFrequency = $this->diseaseFrequency($classCounts, $summary['disease']);
 
         $statuses = array_replace(array_fill_keys(['open', 'improving', 'unchanged', 'worsening', 'referred', 'closed'], 0),
             (clone $records)->selectRaw('status, COUNT(*) as total')->groupBy('status')
@@ -97,13 +93,13 @@ class AnalyticsController extends Controller
             ->map(fn ($farm) => [
                 'name' => $farm->farm_name,
                 'location' => collect([$farm->municipality, $farm->province])->filter()->implode(', '),
-                'href' => route('monitoring', ['farm' => $farm->id]),
+                'href' => route('monitoring', ['farm' => $farm->id] + $reportParams),
             ] + $this->counts($farmCounts->get($farm->id)))->values();
         if ($farmCounts->has('__unassigned') || $selectedFarm === '__unassigned') {
             $farmRows->push([
                 'name' => 'Farm not assigned',
                 'location' => 'Reports without a linked farm',
-                'href' => route('monitoring', ['farm' => '__unassigned']),
+                'href' => route('monitoring', ['farm' => '__unassigned'] + $reportParams),
             ] + $this->counts($farmCounts->get('__unassigned')));
         }
 
@@ -113,7 +109,7 @@ class AnalyticsController extends Controller
             ->selectRaw('farm_profile_id, farm_section, '.$this->blockCountColumns())
             ->groupBy('farm_profile_id', 'farm_section')
             ->get();
-        $blockAnalytics = $this->blockAnalytics($farms, $blockCounts, $selectedFarm);
+        $blockAnalytics = $this->blockAnalytics($farms, $blockCounts, $selectedFarm, $reportParams);
 
         return view('analytics.index', [
             'farms' => $farms,
@@ -122,8 +118,98 @@ class AnalyticsController extends Controller
                 ? 'Farm not assigned'
                 : ($farms->firstWhere('id', $selectedFarm)?->farm_name ?? 'All farms'),
             'reportParams' => $reportParams,
-            'analytics' => compact('metrics', 'summary', 'classes', 'trend', 'statuses', 'pendingReview', 'farmRows', 'blockAnalytics'),
+            'dateFilter' => $dateFilter,
+            'canViewReports' => $request->user()->role === 'farm_owner',
+            'analytics' => compact('metrics', 'summary', 'classes', 'trend', 'diseaseFrequency', 'statuses', 'pendingReview', 'farmRows', 'blockAnalytics'),
         ]);
+    }
+
+    private function dateFilter(Request $request, ?string $earliest): array
+    {
+        $today = CarbonImmutable::today()->locale(app()->getLocale());
+        $periods = [
+            'all' => 'All time', 'today' => 'Today', 'last_3_months' => 'Last 3 months',
+            'day' => 'By day', 'month' => 'By month', 'year' => 'By year',
+        ];
+        $period = $request->query('period');
+        $period = is_string($period) && isset($periods[$period]) ? $period : 'all';
+        $years = range($today->year, min($today->year, $earliest ? CarbonImmutable::parse($earliest)->year : $today->year));
+        $year = $request->query('year');
+        $year = in_array($year, array_map('strval', $years), true) ? (int) $year : $today->year;
+        $month = $request->query('month');
+        $month = in_array($month, array_map('strval', range(1, 12)), true) ? (int) $month : $today->month;
+        $day = $request->query('day');
+        $day = is_string($day) && preg_match('/\A(\d{4})-(\d{2})-(\d{2})\z/', $day, $parts)
+            && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])
+            ? CarbonImmutable::parse($day)->locale(app()->getLocale())
+            : $today;
+
+        $monthStart = $today->setDate($year, $month, 1);
+        $yearStart = $monthStart->startOfYear();
+        $recentStart = $today->subMonthsNoOverflow(3)->addDay();
+        [$start, $end, $label] = match ($period) {
+            'today' => [$today, $today, __('Today (:date)', ['date' => $today->isoFormat('ll')])],
+            'last_3_months' => [$recentStart, $today, __('Last 3 months (:start – :end)', [
+                'start' => $recentStart->isoFormat('ll'), 'end' => $today->isoFormat('ll'),
+            ])],
+            'day' => [$day, $day, $day->isoFormat('ll')],
+            'month' => [$monthStart, $monthStart->endOfMonth()->startOfDay(), $monthStart->isoFormat('MMMM YYYY')],
+            'year' => [$yearStart, $yearStart->endOfYear()->startOfDay(), __('Year :year', ['year' => $year])],
+            default => [null, null, __('All-time totals')],
+        };
+        $months = collect(range(1, 12))->mapWithKeys(fn ($number) => [$number => $monthStart->setMonth($number)->isoFormat('MMMM')]);
+
+        return compact('periods', 'period', 'day', 'months', 'month', 'years', 'year', 'start', 'end', 'label');
+    }
+
+    private function trend(iterable $records, array $filter): array
+    {
+        $daily = in_array($filter['period'], ['today', 'day', 'month'], true);
+        $format = $daily ? 'Y-m-d' : 'Y-m';
+        $buckets = [];
+        if ($filter['start']) {
+            $start = $daily ? $filter['start'] : $filter['start']->startOfMonth();
+            for ($date = $start; $date <= $filter['end']; $date = $daily ? $date->addDay() : $date->addMonth()) {
+                $buckets[$date->format($format)] = $this->counts(null);
+            }
+        }
+        foreach ($records as $record) {
+            $key = $record->created_at === null ? 'undated' : CarbonImmutable::parse($record->created_at)->format($format);
+            $buckets[$key] ??= $this->counts(null);
+            $buckets[$key]['total']++;
+            $buckets[$key][$record->outcome]++;
+        }
+        ksort($buckets);
+
+        return collect($buckets)->map(function ($counts, $key) use ($daily) {
+            if ($key === 'undated') {
+                return ['label' => __('Date unavailable'), 'full_label' => __('Date unavailable')] + $counts;
+            }
+            $date = CarbonImmutable::parse($daily ? $key : $key.'-01')->locale(app()->getLocale());
+
+            return [
+                'label' => $date->isoFormat($daily ? 'MMM D' : 'MMM YYYY'),
+                'full_label' => $date->isoFormat($daily ? 'll' : 'MMMM YYYY'),
+            ] + $counts;
+        })->values()->all();
+    }
+
+    private function diseaseFrequency($classCounts, int $total): array
+    {
+        $ranked = collect(self::DISEASES)->map(function ($label, $key) use ($classCounts, $total) {
+            $count = (int) $classCounts->get($key, 0);
+
+            return ['label' => $label, 'count' => $count, 'share' => $total ? round(100 * $count / $total, 1) : 0];
+        })->sortByDesc('count')->values();
+        $positive = $ranked->where('count', '>', 0);
+        $most = $positive->where('count', $positive->max('count'))->values();
+        $least = $ranked->where('count', $ranked->min('count'))->values();
+        $lowestPositive = $positive->min('count');
+        $leastReported = $lowestPositive < $positive->max('count')
+            ? $positive->where('count', $lowestPositive)->values()
+            : collect();
+
+        return compact('ranked', 'most', 'least', 'leastReported', 'total');
     }
 
     private function countColumns(): string
@@ -143,34 +229,21 @@ class AnalyticsController extends Controller
 
     private function blockCountColumns(): string
     {
-        // The deployed Laravel service persists the descriptive BBTD key while the
-        // trained-model artifact names its fourth class "bbtv". Accept both so older
-        // or directly imported model results are counted consistently.
-        $diseaseClasses = "'black_sigatoka', 'fusarium_wilt', 'banana_bunchy_top_disease', 'bbtv'";
-
-        return "COUNT(*) as total,
-            SUM(CASE WHEN outcome = 'healthy' THEN 1 ELSE 0 END) as healthy,
-            SUM(CASE WHEN decision_status = 'conclusive' AND predicted_class IN ({$diseaseClasses}) THEN 1 ELSE 0 END) as disease,
-            SUM(CASE WHEN outcome = 'inconclusive' THEN 1 ELSE 0 END) as inconclusive,
-            SUM(CASE WHEN outcome = 'unavailable' AND COALESCE(predicted_class, '') != 'bbtv' THEN 1 ELSE 0 END) as unavailable,
-            SUM(CASE WHEN decision_status = 'conclusive' AND predicted_class = 'black_sigatoka' THEN 1 ELSE 0 END) as black_sigatoka,
-            SUM(CASE WHEN decision_status = 'conclusive' AND predicted_class = 'fusarium_wilt' THEN 1 ELSE 0 END) as fusarium_wilt,
-            SUM(CASE WHEN decision_status = 'conclusive' AND predicted_class IN ('banana_bunchy_top_disease', 'bbtv') THEN 1 ELSE 0 END) as banana_bunchy_top_disease";
+        return $this->countColumns().",
+            SUM(CASE WHEN outcome = 'disease' AND predicted_class = 'black_sigatoka' THEN 1 ELSE 0 END) as black_sigatoka,
+            SUM(CASE WHEN outcome = 'disease' AND predicted_class = 'fusarium_wilt' THEN 1 ELSE 0 END) as fusarium_wilt,
+            SUM(CASE WHEN outcome = 'disease' AND predicted_class IN ('banana_bunchy_top_disease', 'bbtv') THEN 1 ELSE 0 END) as banana_bunchy_top_disease";
     }
 
-    private function blockAnalytics($farms, $blockCounts, string $selectedFarm)
+    private function blockAnalytics($farms, $blockCounts, string $selectedFarm, array $reportParams)
     {
-        $diseaseLabels = [
-            'black_sigatoka' => 'Black Sigatoka',
-            'fusarium_wilt' => 'Fusarium Wilt',
-            'banana_bunchy_top_disease' => 'Banana Bunchy Top Disease',
-        ];
+        $diseaseLabels = self::DISEASES;
 
         $countsByFarm = $blockCounts->groupBy('farm_profile_id');
 
         return $farms
             ->filter(fn (FarmProfile $farm) => $selectedFarm === '' || (string) $farm->id === $selectedFarm)
-            ->map(function (FarmProfile $farm) use ($countsByFarm, $diseaseLabels) {
+            ->map(function (FarmProfile $farm) use ($countsByFarm, $diseaseLabels, $reportParams) {
                 $reported = [];
                 foreach ($countsByFarm->get($farm->id, collect()) as $row) {
                     $key = Str::lower(trim((string) $row->farm_section));
@@ -178,12 +251,12 @@ class AnalyticsController extends Controller
                     $reported[$key] = $this->mergeBlockCounts($reported[$key] ?? [], $row);
                 }
 
-                $blocks = $farm->sections->map(function ($section) use (&$reported, $farm, $diseaseLabels) {
+                $blocks = $farm->sections->map(function ($section) use (&$reported, $farm, $diseaseLabels, $reportParams) {
                     $key = Str::lower(trim($section->name));
                     $counts = $reported[$key] ?? $this->emptyBlockCounts();
                     unset($reported[$key]);
 
-                    return $this->blockRow($farm->id, $section->name, $section->name, $counts, $diseaseLabels);
+                    return $this->blockRow($farm->id, $section->name, $section->name, $counts, $diseaseLabels, $reportParams);
                 });
 
                 // Preserve named legacy blocks in the report instead of silently
@@ -192,10 +265,10 @@ class AnalyticsController extends Controller
                     if ($key === '__unassigned') {
                         continue;
                     }
-                    $blocks->push($this->blockRow($farm->id, $counts['name'], $counts['name'], $counts, $diseaseLabels));
+                    $blocks->push($this->blockRow($farm->id, $counts['name'], $counts['name'], $counts, $diseaseLabels, $reportParams));
                 }
                 if (isset($reported['__unassigned'])) {
-                    $blocks->push($this->blockRow($farm->id, 'Unassigned Block', '__unassigned', $reported['__unassigned'], $diseaseLabels));
+                    $blocks->push($this->blockRow($farm->id, 'Unassigned Block', '__unassigned', $reported['__unassigned'], $diseaseLabels, $reportParams));
                 }
 
                 $maxDisease = $blocks->max('disease') ?? 0;
@@ -244,7 +317,7 @@ class AnalyticsController extends Controller
         ], 0);
     }
 
-    private function blockRow(int $farmId, string $name, string $query, array $counts, array $diseaseLabels): array
+    private function blockRow(int $farmId, string $name, string $query, array $counts, array $diseaseLabels, array $reportParams): array
     {
         $diseaseCounts = collect($diseaseLabels)
             ->mapWithKeys(fn ($label, $key) => [$key => (int) $counts[$key]])
@@ -257,7 +330,7 @@ class AnalyticsController extends Controller
 
         return [
             'name' => $name,
-            'href' => route('monitoring', ['farm' => $farmId, 'block' => $query]),
+            'href' => route('monitoring', ['farm' => $farmId, 'block' => $query] + $reportParams),
             'dominant_disease' => $dominantDiseases ? implode(', ', $dominantDiseases) : 'None',
             'dominant_diseases' => $dominantDiseases,
             'disease_counts' => $diseaseCounts,

@@ -10,6 +10,7 @@ use App\Models\PlantCase;
 use App\Models\Prediction;
 use App\Services\AuditLogger;
 use App\Services\PrototypeContentService;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -29,6 +30,8 @@ class CaseController extends Controller
             'review' => ['nullable', Rule::in(['pending', 'reviewed', 'needs_follow_up', 'referred', 'closed', 'self_recorded'])],
             'decision' => ['nullable', Rule::in(['conclusive', 'inconclusive'])],
             'report_scope' => ['nullable', Rule::in(['all', 'mine'])],
+            'recorded_from' => ['nullable', 'required_with:recorded_to', 'date_format:Y-m-d'],
+            'recorded_to' => ['nullable', 'required_with:recorded_from', 'date_format:Y-m-d', 'after_or_equal:recorded_from'],
         ]);
 
         $selectedFarm = $request->query->has('farm')
@@ -44,6 +47,9 @@ class CaseController extends Controller
             ? ($filters['report_scope'] ?? 'all')
             : 'all';
         $visibleCases = PlantCase::query()->visibleTo($request->user());
+        if (isset($filters['recorded_from'], $filters['recorded_to'])) {
+            $visibleCases->recordedBetween(CarbonImmutable::parse($filters['recorded_from']), CarbonImmutable::parse($filters['recorded_to']));
+        }
         if ($selectedReportScope === 'mine') {
             $visibleCases->where('submitted_by', $request->user()->id);
         }
