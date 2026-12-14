@@ -34,6 +34,19 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
                 <span><span class="brand-name">BananaShield</span><span class="brand-sub">{{ __("DISEASE SCREENING & FARM MONITORING") }}</span></span>
             </a>
             <div class="nav-actions">
+                @guest
+                    @if(request()->routeIs('login'))
+                        <form method="POST" action="{{ route('locale.update') }}" class="auth-locale">
+                            @csrf
+                            <label for="auth-locale" class="auth-locale-label">{{ __('Language') }}</label>
+                            <select id="auth-locale" name="locale" class="auth-locale-select" onchange="this.form.requestSubmit()">
+                                @foreach(['en' => 'English', 'tl' => 'Tagalog', 'ceb' => 'Cebuano / Bisaya'] as $code => $label)
+                                    <option value="{{ $code }}" @selected(app()->getLocale() === $code)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </form>
+                    @endif
+                @endguest
                 @auth
                     <a class="nav-link" href="{{ route('settings.edit') }}">{{ __('Settings') }}</a>
                     <span class="avatar" title="{{ auth()->user()->name }}">{{ strtoupper(substr(auth()->user()->name, 0, 2)) }}</span>
@@ -52,7 +65,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
                 $operational = auth()->user()->isOperational();
             @endphp
             <aside class="sidebar" aria-label="Workspace navigation">
-                <div class="sidebar-user"><span class="sidebar-avatar">{{ strtoupper(substr(auth()->user()->name, 0, 2)) }}</span><div><strong>{{ auth()->user()->name }}</strong><small>{{ ucwords(str_replace('_',' ',auth()->user()->role)) }}</small></div></div>
+                <a class="sidebar-user sidebar-profile-link" href="{{ route('settings.edit') }}" aria-label="{{ __('Edit your profile') }}"><span class="sidebar-avatar">{{ strtoupper(substr(auth()->user()->name, 0, 2)) }}</span><span><strong>{{ auth()->user()->name }}</strong><small>{{ ucwords(str_replace('_',' ',auth()->user()->role)) }}</small></span></a>
                 <p class="sidebar-label">{{ __("Workspace") }}</p>
                 <nav class="sidebar-nav">
                     <a class="{{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 11 12 4l9 7v9H3z"/><path d="M9 20v-6h6v6"/></svg><span>{{ __("Dashboard") }}</span></a>
@@ -68,7 +81,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
                     @if(auth()->user()->role === 'system_administrator')
                         <a class="{{ request()->routeIs('admin.*') ? 'active' : '' }}" href="{{ route('admin.index') }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3 4 7v5c0 5 3 8 8 10 5-2 8-5 8-10V7z"/><path d="M9 12h6M12 9v6"/></svg><span>{{ __("Administration") }}</span></a>
                     @endif
-                    <a href="{{ route('settings.edit') }}" class="{{ request()->routeIs('settings.*') ? 'active' : '' }}"><span>{{ __('Settings') }}</span></a>
+                    <a href="{{ route('settings.edit') }}" class="{{ request()->routeIs('settings.*') ? 'active' : '' }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.12 2.12-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.04 1.56V21h-3v-.08A1.7 1.7 0 0 0 10.66 19.36a1.7 1.7 0 0 0-1.88.34l-.06.06L6.6 17.64l.06-.06A1.7 1.7 0 0 0 7 15.7a1.7 1.7 0 0 0-1.56-1.04H5v-3h.08A1.7 1.7 0 0 0 6.64 10.62 1.7 1.7 0 0 0 6.3 8.74l-.06-.06 2.12-2.12.06.06a1.7 1.7 0 0 0 1.88.34A1.7 1.7 0 0 0 11.34 5.4V5h3v.08A1.7 1.7 0 0 0 15.38 6.64a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.12 2.12-.06.06A1.7 1.7 0 0 0 19.04 10.3a1.7 1.7 0 0 0 1.56 1.04H21v3h-.08A1.7 1.7 0 0 0 19.4 15Z"/></svg><span>{{ __('Settings') }}</span></a>
                 </nav>
                 <p class="sidebar-label">{{ __("Advisory support") }}</p>
                 <nav class="sidebar-nav"><a class="{{ request()->routeIs('advisories') ? 'active' : '' }}" href="{{ route('advisories') }}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 4h11a3 3 0 0 1 3 3v13H7a2 2 0 0 1-2-2z"/><path d="M8 8h7M8 12h6"/></svg><span>{{ __("Advisory Library") }}</span></a></nav>

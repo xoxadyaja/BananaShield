@@ -5,17 +5,6 @@
     <section class="auth-panel">
         <div class="auth-form">
             <div class="auth-identity"><img src="{{ asset('images/bananashield-logo.svg') }}?v={{ filemtime(public_path('images/bananashield-logo.svg')) }}" alt="" aria-hidden="true"><span>{{ __("Authorized farm workspace") }}</span></div>
-            <form method="POST" action="{{ route('locale.update') }}" class="form-stack">
-                @csrf
-                <label class="field"><span class="field-label">{{ __('Language') }}</span>
-                    <select name="locale" class="input">
-                        @foreach(['en' => 'English', 'tl' => 'Tagalog', 'ceb' => 'Cebuano / Bisaya'] as $code => $label)
-                            <option value="{{ $code }}" @selected(app()->getLocale() === $code)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <button type="submit" class="btn btn-secondary">{{ __('Apply language') }}</button>
-            </form>
             <p class="eyebrow">{{ __("Welcome back") }}</p>
             <h1 class="auth-title">{{ __("Sign in to BananaShield") }}</h1>
             <p class="auth-copy">{{ __("Access screening, farm reports, monitoring, advisory information, or system administration according to your assigned role.") }}</p>

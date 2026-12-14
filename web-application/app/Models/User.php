@@ -29,6 +29,8 @@ class User extends Authenticatable
         'preferred_language',
         'default_farm_profile_id',
         'text_size',
+        'preferred_image_source',
+        'notification_preferences',
     ];
 
     /**
@@ -52,6 +54,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'archived_at' => 'datetime',
             'password' => 'hashed',
+            'notification_preferences' => 'array',
         ];
     }
 

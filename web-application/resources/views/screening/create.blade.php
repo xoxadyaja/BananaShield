@@ -1,6 +1,7 @@
 @extends('layouts.app')
 @section('title', 'New AI screening - BananaShield')
 @section('content')
+@php($preferredImageSource = auth()->user()->preferred_image_source ?? 'ask')
 <div class="hero-bar screening-hero"><div><h1 class="page-title">{{ __("Upload a clear banana plant image.") }}</h1><p class="page-copy">{{ __("BananaShield automatically analyzes the visible banana area before generating a preliminary screening result.") }}</p></div></div>
 
 <div class="stepper" aria-label="Screening progress">
@@ -15,7 +16,7 @@
     <section class="card form-section wizard-panel current" data-panel="1">
         <div class="form-section-title"><div><h2>{{ __("Add a clear photograph") }}</h2><span class="field-help">JPEG, PNG, or WEBP &middot; up to 5 MB</span></div></div>
         <div class="field-grid capture-layout">
-            <div class="upload-box" id="upload-box"><input required accept="image/jpeg,image/png,image/webp" type="file" name="image" id="image-input" class="upload-input"><div id="upload-prompt"><span class="upload-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 7h4l2-2h4l2 2h4v12H4z"/><circle cx="12" cy="13" r="3"/></svg></span><b>{{ __("Add a banana plant photo") }}</b><small>{{ __("Use natural light, keep the main plant area in focus, and avoid blur or obstruction.") }}</small><div class="upload-actions"><button class="btn btn-primary" type="button" data-image-picker="camera">{{ __("Capture photo") }}</button><button class="btn btn-secondary" type="button" data-image-picker="upload">{{ __("Choose from device") }}</button></div></div><div class="preview-shell" id="preview-shell" hidden><img id="image-preview" src="{{ asset('images/banana-field.svg') }}" alt="Selected banana plant image preview"><button class="btn btn-secondary preview-replace" type="button" data-image-picker="upload">{{ __("Choose another image") }}</button></div></div>
+            <div class="upload-box" id="upload-box"><input required accept="image/jpeg,image/png,image/webp" type="file" name="image" id="image-input" class="upload-input"><div id="upload-prompt"><span class="upload-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 7h4l2-2h4l2 2h4v12H4z"/><circle cx="12" cy="13" r="3"/></svg></span><b>{{ __("Add a banana plant photo") }}</b><small>{{ __("Use natural light, keep the main plant area in focus, and avoid blur or obstruction.") }}</small><div class="upload-actions"><button class="btn {{ $preferredImageSource === 'camera' ? 'btn-primary' : 'btn-secondary' }}" type="button" data-image-picker="camera">{{ __("Capture photo") }}</button><button class="btn {{ $preferredImageSource === 'upload' ? 'btn-primary' : 'btn-secondary' }}" type="button" data-image-picker="upload">{{ __("Choose from device") }}</button></div></div><div class="preview-shell" id="preview-shell" hidden><img id="image-preview" src="{{ asset('images/banana-field.svg') }}" alt="Selected banana plant image preview"><button class="btn btn-secondary preview-replace" type="button" data-image-picker="upload">{{ __("Choose another image") }}</button></div></div>
             <aside class="card capture-guidelines" aria-labelledby="capture-guidelines-title"><div class="help-top"><span class="feature-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 18h6M10 22h4M8 14c-1-1-2-3-2-5a6 6 0 1 1 12 0c0 2-1 4-2 5l-1 2H9z"/></svg></span><h3 id="capture-guidelines-title">{{ __("Image Capturing Guidelines") }}</h3><p>{{ __("Clear photos help the system produce a useful preliminary result.") }}</p></div><ul class="capture-guide-list"><li><span class="capture-guide-check" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m6 12 4 4 8-9"/></svg></span><span>{{ __("Use sufficient natural light") }}</span></li><li><span class="capture-guide-check" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m6 12 4 4 8-9"/></svg></span><span>{{ __("Keep the banana plant area centered") }}</span></li><li><span class="capture-guide-check" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m6 12 4 4 8-9"/></svg></span><span>{{ __("Avoid blur, obstruction, and digital zoom") }}</span></li><li><span class="capture-guide-check" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m6 12 4 4 8-9"/></svg></span><span>{{ __("Retake images that do not clearly show the plant") }}</span></li></ul></aside>
         </div>
 
@@ -151,7 +152,7 @@ async function analyzeImage(file){
     detectionRequest=new AbortController();
     setDetectionState('analyzing',{
         title:{{ Illuminate\Support\Js::from(__('Analyzing image...')) }},
-        message:{{ Illuminate\Support\Js::from(__('Gemini is checking whether this is a clear banana plant image and identifying the primary plant view.')) }}
+        message:{{ Illuminate\Support\Js::from(__('Identifying the plant view.')) }}
     });
 
     if(!['image/jpeg','image/png','image/webp'].includes(file.type)){
@@ -253,7 +254,7 @@ function setOptions(select,options,placeholder,selected=''){
 function syncPlants(selected=''){
     const block=(farmDirectory[farmSelect?.value]||[]).find(item=>String(item.id)===String(blockSelect?.value));
     const plants=(block?.codenames||[]).map(codename=>({value:codename,label:codename}));
-    setOptions(plantSelect,plants,block?(plants.length?{{ Illuminate\Support\Js::from(__('Select a plant codename (optional)')) }}:{{ Illuminate\Support\Js::from(__('No plant codenames registered')) }}):{{ Illuminate\Support\Js::from(__('Choose a block first')) }},selected);
+    setOptions(plantSelect,plants,block?(plants.length?{{ Illuminate\Support\Js::from(__('Select a plant codename')) }}:{{ Illuminate\Support\Js::from(__('No plant codenames registered')) }}):{{ Illuminate\Support\Js::from(__('Choose a block first')) }},selected);
 }
 
 function syncBlocks(selected='',plant=''){

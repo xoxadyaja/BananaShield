@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\FarmProfile;
+use App\Models\AuditLog;
+use App\Models\PlantCase;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -30,7 +32,7 @@ class UserSettingsTest extends TestCase
         foreach (['farm_owner', 'monitoring_personnel', 'system_administrator'] as $role) {
             $user = User::factory()->state(['status' => 'active', 'preferred_language' => 'en', 'text_size' => 'standard'])->create(['role' => $role]);
             $this->actingAs($user)->get('/settings')->assertOk()
-                ->assertSee('Language Preference')->assertSee('Account &amp; Security', false)
+                ->assertSee('Language Preference')->assertSee('Change Password')->assertSee('Sign out')
                 ->assertSee('href="'.route('settings.edit').'"', false);
         }
     }
@@ -103,6 +105,125 @@ class UserSettingsTest extends TestCase
         $this->patch('/settings', $this->preferences())->assertRedirect();
         $this->assertNull($user->fresh()->default_farm_profile_id);
         $this->get('/settings')->assertDontSee('class="text-size-large"', false);
+    }
+
+    public function test_monitoring_personnel_can_save_field_workflow_and_dashboard_reminder_preferences(): void
+    {
+        $user = User::factory()->state(['status' => 'active', 'preferred_language' => 'en', 'text_size' => 'standard'])->create([
+            'role' => 'monitoring_personnel',
+        ]);
+
+        $this->actingAs($user)->patch('/settings', $this->preferences([
+            'preferred_image_source' => 'upload',
+            'notify_advisory_updates' => '1',
+            'notify_review_updates' => '0',
+            'notify_follow_up_reminders' => '1',
+        ]))->assertRedirect('/settings');
+
+        $updated = $user->fresh();
+        $this->assertSame('upload', $updated->preferred_image_source);
+        $this->assertSame([
+            'advisory_updates' => true,
+            'review_updates' => false,
+            'follow_up_reminders' => true,
+        ], $updated->notification_preferences);
+        $this->actingAs($updated)->get('/settings')->assertOk()
+            ->assertSee('Camera &amp; uploads', false)
+            ->assertSee('Dashboard reminders');
+        $this->get('/screenings/new')->assertOk()
+            ->assertSee('data-image-picker="upload"', false);
+    }
+
+    public function test_monitoring_personnel_dashboard_respects_their_selected_reminders(): void
+    {
+        $user = User::factory()->state(['status' => 'active', 'preferred_language' => 'en', 'text_size' => 'standard'])->create([
+            'role' => 'monitoring_personnel',
+            'notification_preferences' => [
+                'advisory_updates' => false,
+                'review_updates' => true,
+                'follow_up_reminders' => true,
+            ],
+        ]);
+        PlantCase::create([
+            'case_number' => 'REMINDER-REVIEWED', 'submitted_by' => $user->id,
+            'screening_path' => 'auto_detected', 'observed_at' => now()->toDateString(),
+            'review_status' => 'reviewed', 'reviewed_at' => now(),
+        ]);
+        PlantCase::create([
+            'case_number' => 'REMINDER-FOLLOW-UP', 'submitted_by' => $user->id,
+            'screening_path' => 'auto_detected', 'observed_at' => now()->toDateString(),
+            'review_status' => 'needs_follow_up',
+        ]);
+
+        $this->actingAs($user)->get('/dashboard')->assertOk()
+            ->assertSee('Field reminders')->assertSee('Owner review updates')->assertSee('Follow-up reminders')
+            ->assertDontSee('Advisory updates');
+
+        $user->update(['notification_preferences' => [
+            'advisory_updates' => false,
+            'review_updates' => false,
+            'follow_up_reminders' => false,
+        ]]);
+        $this->actingAs($user->fresh())->get('/dashboard')->assertOk()->assertDontSee('Field reminders');
+    }
+
+    public function test_farm_owner_can_save_and_use_review_reminder_preferences(): void
+    {
+        $owner = User::factory()->state(['status' => 'active', 'preferred_language' => 'en', 'text_size' => 'standard'])->create([
+            'role' => 'farm_owner',
+        ]);
+        PlantCase::create([
+            'case_number' => 'OWNER-PENDING', 'submitted_by' => $owner->id,
+            'screening_path' => 'auto_detected', 'observed_at' => now()->toDateString(),
+            'review_status' => 'pending',
+        ]);
+
+        $this->actingAs($owner)->patch('/settings', $this->preferences([
+            'notify_new_submissions' => '1',
+            'notify_pending_reviews' => '1',
+            'notify_case_escalations' => '0',
+        ]))->assertRedirect('/settings');
+
+        $updated = $owner->fresh();
+        $this->assertSame([
+            'new_submissions' => true,
+            'pending_reviews' => true,
+            'case_escalations' => false,
+        ], $updated->notification_preferences);
+        $this->actingAs($updated)->get('/settings')->assertOk()->assertSee('Reviews awaiting action');
+        $this->get('/dashboard')->assertOk()->assertSee('Farm reminders')->assertSee('New submissions')
+            ->assertSee('Reviews awaiting action')->assertDontSee('Follow-up and referrals');
+    }
+
+    public function test_system_administrator_can_save_and_use_administration_reminder_preferences(): void
+    {
+        $administrator = User::factory()->state(['status' => 'active', 'preferred_language' => 'en', 'text_size' => 'standard'])->create([
+            'role' => 'system_administrator',
+        ]);
+        AuditLog::create([
+            'user_id' => $administrator->id,
+            'action' => 'admin.user_created',
+            'entity_type' => User::class,
+            'entity_id' => $administrator->id,
+            'timestamp' => now(),
+        ]);
+
+        $this->actingAs($administrator)->patch('/settings', $this->preferences([
+            'notify_account_activity' => '1',
+            'notify_system_changes' => '0',
+            'notify_audit_activity' => '0',
+        ]))->assertRedirect('/settings');
+
+        $updated = $administrator->fresh();
+        $this->assertSame([
+            'account_activity' => true,
+            'system_changes' => false,
+            'audit_activity' => false,
+        ], $updated->notification_preferences);
+        $this->actingAs($updated)->get('/settings')->assertOk()->assertSee('Administrator reminders')
+            ->assertDontSee('Default Farm Area');
+        $this->get('/dashboard')->assertOk()->assertSee('System reminders')->assertSee('Account activity')
+            ->assertDontSee('System changes')->assertDontSee('Recent audit activity');
     }
 
     public function test_password_changes_require_the_current_password_and_strong_confirmation(): void
