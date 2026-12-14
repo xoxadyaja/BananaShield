@@ -222,7 +222,13 @@ class ScreeningController extends Controller
         $storedPath = null;
         try {
             $storedPath = $request->file('image')->store('cases/'.now()->format('Y/m'), 'local');
-            [$case, $caseImage] = DB::transaction(function () use ($request, $data, $result, $partResult, $size, $model, $storedPath) {
+            $advisoryId = DiseaseClass::query()
+                ->where('technical_name', $result['predicted_class'])
+                ->where('active', true)
+                ->with('activeAdvisory')
+                ->first()?->activeAdvisory?->id;
+
+            [$case, $caseImage] = DB::transaction(function () use ($request, $data, $result, $partResult, $size, $model, $storedPath, $advisoryId) {
                 $case = PlantCase::create([
                     'case_number' => 'BS-'.now()->format('Y').'-'.strtoupper(Str::random(8)),
                     'submitted_by' => $request->user()->id,
@@ -265,6 +271,7 @@ class ScreeningController extends Controller
                     'case_id' => $case->id,
                     'image_id' => $caseImage->id,
                     'model_version_id' => $model?->id,
+                    'advisory_id' => $advisoryId,
                     'predicted_class' => $result['predicted_class'],
                     'display_label' => $result['display_label'],
                     'confidence' => $result['confidence'],

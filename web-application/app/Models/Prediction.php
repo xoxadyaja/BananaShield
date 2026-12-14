@@ -24,5 +24,6 @@ class Prediction extends Model
 
     public function plantCase() { return $this->belongsTo(PlantCase::class, 'case_id'); }
     public function image() { return $this->belongsTo(CaseImage::class, 'image_id'); }
+    public function advisory() { return $this->belongsTo(Advisory::class, 'advisory_id'); }
     public function modelVersion() { return $this->belongsTo(ModelVersion::class); }
 }

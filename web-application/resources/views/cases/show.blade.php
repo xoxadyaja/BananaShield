@@ -42,6 +42,23 @@
         @else
             <p class="field-help">{{ __("No saved screening result is available for this case.") }}</p>
         @endif
+        @if($advisory)
+            <section class="case-advisory" aria-labelledby="case-advisory-title">
+                <header class="case-advisory-head">
+                    <div><h2 id="case-advisory-title">{{ __("Corresponding advisory information") }}</h2><p>{{ __($advisory['summary']) }}</p></div>
+                    <span class="case-advisory-version">{{ __($advisory['record_label']) }}@if($advisory['version']) &middot; {{ $advisory['version'] }}@endif</span>
+                </header>
+                <h3>{{ __($advisory['title']) }}</h3>
+                <div class="case-advisory-grid">
+                    <section><h4>{{ __("Visible signs") }}</h4><ul>@foreach($advisory['signs'] as $item)<li>{{ __($item) }}</li>@endforeach</ul></section>
+                    <section><h4>{{ __("General guidance") }}</h4><ul>@foreach($advisory['guidance'] as $item)<li>{{ __($item) }}</li>@endforeach</ul></section>
+                    <section><h4>{{ __("Prevention practices") }}</h4><ul>@foreach($advisory['prevention'] as $item)<li>{{ __($item) }}</li>@endforeach</ul></section>
+                    <section><h4>{{ __("Containment reminders") }}</h4><ul>@foreach($advisory['containment'] as $item)<li>{{ __($item) }}</li>@endforeach</ul></section>
+                </div>
+                <div class="case-advisory-consult"><strong>{{ __("Professional consultation") }}</strong><p>{{ __($advisory['consult']) }}</p></div>
+                <footer><p>{{ __("This guidance supports the recorded preliminary result and is not a prescription or confirmed diagnosis.") }}</p><a href="{{ route('advisories', ['condition' => $prediction?->predicted_class]) }}">{{ __("Open advisory library") }}</a></footer>
+            </section>
+        @endif
         <dl class="meta-grid case-meta"><div class="meta-item"><dt>{{ __("Farm") }}</dt><dd>{{ $case->farmProfile?->farm_name ?: 'Not assigned' }}</dd></div><div class="meta-item"><dt>{{ __("Farm section") }}</dt><dd>{{ $case->farm_section ?: __('Not provided') }}</dd></div><div class="meta-item"><dt>{{ __("Banana tree codename") }}</dt><dd>{{ $case->tree_codename ?: __('Not provided') }}</dd></div><div class="meta-item"><dt>{{ __("Variety") }}</dt><dd>{{ $case->variety ?: __('Not provided') }}</dd></div><div class="meta-item"><dt>{{ __("Plant age") }}</dt><dd>{{ $case->plant_age ? $case->plant_age.' '.$case->plant_age_unit : __('Not provided') }}</dd></div><div class="meta-item"><dt>{{ __("Case status") }}</dt><dd>{{ __($case->status) }}</dd></div></dl>
         @if($case->symptom_notes)<div class="case-notes"><strong>{{ __("Visible symptoms reported") }}</strong><p>{{ $case->symptom_notes }}</p></div>@endif
     </article>

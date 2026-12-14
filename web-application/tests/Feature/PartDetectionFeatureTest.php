@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Advisory;
+use App\Models\DiseaseClass;
 use App\Models\FarmProfile;
 use App\Models\FarmSection;
+use App\Models\Prediction;
 use App\Models\User;
 use App\Services\MockPredictionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -116,6 +119,23 @@ class PartDetectionFeatureTest extends TestCase
             'name' => 'North Block', 'active' => true,
             'plant_codenames' => ['NB-L014', 'NB-W027'],
         ]);
+        $disease = DiseaseClass::create([
+            'technical_name' => 'black_sigatoka',
+            'display_name' => 'Black Sigatoka',
+            'screening_path' => 'all',
+            'active' => true,
+        ]);
+        $advisory = Advisory::create([
+            'disease_id' => $disease->id,
+            'language' => 'en',
+            'version_label' => 'v1',
+            'visible_signs' => 'A visible sign',
+            'prevention' => 'A prevention practice',
+            'containment_reminders' => 'A containment reminder',
+            'general_guidance' => 'A guidance item',
+            'consultation_guidance' => 'A consultation reminder',
+            'active' => true,
+        ]);
         $monitor = $this->monitor();
         $receipt = $this->actingAs($monitor)->postJson('/screenings/detect-part', [
             'image' => $this->image(),
@@ -139,5 +159,6 @@ class PartDetectionFeatureTest extends TestCase
             'part_detection_status' => 'valid',
         ]);
         $this->assertDatabaseCount('predictions', 1);
+        $this->assertSame($advisory->id, Prediction::firstOrFail()->advisory_id);
     }
 }

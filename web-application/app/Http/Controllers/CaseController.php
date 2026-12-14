@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\CaseImage;
+use App\Models\DiseaseClass;
 use App\Models\FarmProfile;
 use App\Models\FarmSection;
 use App\Models\PlantCase;
+use App\Models\Prediction;
 use App\Services\AuditLogger;
+use App\Services\PrototypeContentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -179,12 +182,57 @@ class CaseController extends Controller
         ));
     }
 
-    public function show(Request $request, PlantCase $case)
+    public function show(Request $request, PlantCase $case, PrototypeContentService $content)
     {
         $this->authorizeCaseRead($request, $case);
-        $case->load(['submitter', 'reviewer', 'farmProfile', 'images', 'latestPrediction.modelVersion', 'followUps.creator']);
+        $case->load(['submitter', 'reviewer', 'farmProfile', 'images', 'latestPrediction.modelVersion', 'latestPrediction.advisory.disease', 'followUps.creator']);
+        $advisory = $this->advisoryFor($case->latestPrediction, $content);
 
-        return view('cases.show', compact('case'));
+        return view('cases.show', compact('case', 'advisory'));
+    }
+
+    private function advisoryFor(?Prediction $prediction, PrototypeContentService $content): ?array
+    {
+        if (! $prediction) return null;
+
+        $fallbacks = $content->advisories();
+        $key = array_key_exists($prediction->predicted_class, $fallbacks)
+            ? $prediction->predicted_class
+            : 'inconclusive';
+        $fallback = $fallbacks[$key];
+        $advisory = $prediction->advisory;
+
+        if (! $advisory && $key !== 'inconclusive') {
+            $advisory = DiseaseClass::query()
+                ->where('technical_name', $key)
+                ->with('activeAdvisory')
+                ->first()?->activeAdvisory;
+            $advisory?->loadMissing('disease');
+        }
+
+        if (! $advisory) {
+            return $fallback + ['version' => null, 'record_label' => 'Reference advisory'];
+        }
+
+        return [
+            'title' => $advisory->disease?->display_name ?? $fallback['title'],
+            'summary' => $advisory->disease?->description ?: $fallback['summary'],
+            'signs' => $this->advisoryLines($advisory->visible_signs),
+            'prevention' => $this->advisoryLines($advisory->prevention),
+            'containment' => $this->advisoryLines($advisory->containment_reminders),
+            'guidance' => $this->advisoryLines($advisory->general_guidance),
+            'consult' => $advisory->consultation_guidance,
+            'tone' => $fallback['tone'],
+            'version' => $advisory->version_label,
+            'record_label' => $prediction->advisory_id
+                ? 'Advisory saved with this screening'
+                : 'Current corresponding advisory',
+        ];
+    }
+
+    private function advisoryLines(string $value): array
+    {
+        return array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', $value))));
     }
 
     public function image(Request $request, PlantCase $case, CaseImage $image)
